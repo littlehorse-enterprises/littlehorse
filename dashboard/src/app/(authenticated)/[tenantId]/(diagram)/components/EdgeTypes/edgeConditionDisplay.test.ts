@@ -1,4 +1,4 @@
-import { Comparator, Edge, ThreadSpec, VariableAssignment } from 'littlehorse-client/proto'
+import { Comparator, Edge, ThreadSpec, VariableAssignment, VariableMutation } from 'littlehorse-client/proto'
 import {
   formatNodeOutputSourceLabel,
   getEdgeOperandDisplayText,
@@ -159,37 +159,28 @@ describe('getNodeRunTransitions', () => {
   })
 })
 
-test.each([
-  [
-    [true, true, false],
-    [false, false, true],
-  ],
-  [
-    [true, false, false],
-    [false, false, false],
-  ],
-  [
-    [false, true],
-    [false, false],
-  ],
-  [[false], [false]],
-])('only labels a final fallback preceded by conditions as Else (%j)', (conditions, expected) => {
-  const outgoingEdges = conditions.map(conditional =>
+test.each([false, true])('keeps an unlabeled fallback in server order, with mutation %s', hasMutation => {
+  const mutation = VariableMutation.create({ lhsName: 'attempts' })
+  const outgoingEdges = [
     Edge.create({
-      sinkNodeName: 'target',
-      edgeCondition: conditional
-        ? { oneofKind: 'condition', condition: variable('enabled') }
-        : { oneofKind: undefined },
-    })
-  )
+      sinkNodeName: 'retry',
+      edgeCondition: { oneofKind: 'condition', condition: variable('can-retry') },
+    }),
+    Edge.create({
+      sinkNodeName: 'retry-limit',
+      edgeCondition: { oneofKind: 'condition', condition: variable('at-limit') },
+    }),
+    Edge.create({ sinkNodeName: 'exit', variableMutations: hasMutation ? [mutation] : [] }),
+  ]
   const edges = extractEdges(
     ThreadSpec.create({ nodes: { check: { outgoingEdges, node: { oneofKind: 'nop', nop: {} } } } })
   )
-  expect(edges.map(edge => edge.data?.isElseEdge)).toEqual(expected)
-  expect(edges.map(edge => conditionLabelParts(edge.data!)[0]?.text)).toEqual(
-    conditions.map((conditional, index) => (conditional ? 'If' : expected[index] ? 'Else' : undefined))
-  )
-  expect(edges.map(edge => Boolean(edgeLabelSize(edge.data)))).toEqual(
-    conditions.map((conditional, index) => conditional || expected[index])
-  )
+  expect(edges.map(edge => edge.target)).toEqual(['retry', 'retry-limit', 'exit'])
+  expect(edges.map(edge => conditionLabelParts(edge.data!).map(part => part.text))).toEqual([
+    ['If', 'can-retry'],
+    ['If', 'at-limit'],
+    [],
+  ])
+  expect(edges[2].data?.variableMutations).toEqual(hasMutation ? [mutation] : [])
+  expect(edgeLabelSize(edges[2].data)).toEqual(hasMutation ? { w: 16, h: 16 } : undefined)
 })
