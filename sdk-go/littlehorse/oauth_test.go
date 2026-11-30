@@ -56,7 +56,8 @@ func TestGetUndefinedFlowIfConfigsAreEmpty(t *testing.T) {
 
 // newAuthServer starts a TLS server whose certificate is not trusted by the system,
 // and returns it with the path to its CA certificate in PEM format and a count of token requests.
-func newAuthServer(t *testing.T) (*httptest.Server, string, *atomic.Int32) {
+// onTokenRequest runs before the token endpoint answers.
+func newAuthServer(t *testing.T, onTokenRequest ...func()) (*httptest.Server, string, *atomic.Int32) {
 	tokenRequests := &atomic.Int32{}
 	mux := http.NewServeMux()
 	server := httptest.NewUnstartedServer(mux)
@@ -70,6 +71,9 @@ func newAuthServer(t *testing.T) (*httptest.Server, string, *atomic.Int32) {
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		tokenRequests.Add(1)
+		for _, f := range onTokenRequest {
+			f()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "new-access-token",
@@ -275,6 +279,29 @@ func TestAuthorizationCodePicksUpNewLogin(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "Bearer second-access-token", metadata["authorization"])
+}
+
+func TestAuthorizationCodeKeepsLoginSavedDuringRefresh(t *testing.T) {
+	credentialsPath := saveCredentials(t, &oauth2.Token{
+		AccessToken:  "expired-access-token",
+		TokenType:    "Bearer",
+		RefreshToken: "refresh-token",
+		Expiry:       time.Now().Add(-time.Hour),
+	})
+	newLogin := &oauth2.Token{AccessToken: "new-login-access-token", TokenType: "Bearer", RefreshToken: "new-login-refresh-token"}
+	server, caPath, _ := newAuthServer(t, func() { require.NoError(t, littlehorse.SaveToken(credentialsPath, newLogin)) })
+	config := littlehorse.OauthConfig{
+		ClientId:            "lhctl",
+		AuthServer:          server.URL,
+		CredentialsLocation: credentialsPath,
+		CaCert:              caPath,
+	}
+
+	metadata, err := config.GetTokenSource().GetRequestMetadata(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer new-login-access-token", metadata["authorization"])
+	assert.Equal(t, "new-login-refresh-token", readCredentials(t, credentialsPath).RefreshToken)
 }
 
 func TestAuthorizationCodeRestrictsReadableCredentials(t *testing.T) {

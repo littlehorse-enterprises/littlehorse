@@ -132,41 +132,62 @@ func (fileTokenSource FileTokenSource) token(ctx context.Context) (*oauth2.Token
 	defer cache.mu.Unlock()
 
 	path := fileTokenSource.CredentialsLocation
-	file, err := os.Stat(path)
-	if err != nil {
-		return nil, fmt.Errorf("OAuth2 is enabled but it was not possible to load the credentials: %w. Run 'lhctl login'", err)
+	if _, err := cache.load(path); err != nil {
+		return nil, err
 	}
-	// Another process, such as 'lhctl login' in another terminal, replaced the file.
-	if cache.token == nil || !os.SameFile(cache.file, file) || !cache.file.ModTime().Equal(file.ModTime()) {
-		if cache.token, err = readToken(path, file); err != nil {
-			return nil, err
-		}
-		cache.file = file
+	if cache.token.Valid() {
+		return cache.token, nil
 	}
 
-	if !cache.token.Valid() {
-		if fileTokenSource.httpClient != nil {
-			ctx = oidc.ClientContext(ctx, fileTokenSource.httpClient)
-		}
-		token, err := fileTokenSource.OauthConfig.TokenSource(ctx, cache.token).Token()
-		if err != nil {
-			return nil, err
-		}
-		if err := SaveToken(path, token); err != nil {
-			return nil, err
-		}
-		if cache.file, err = os.Stat(path); err != nil {
-			return nil, err
-		}
-		cache.token = token
+	if fileTokenSource.httpClient != nil {
+		ctx = oidc.ClientContext(ctx, fileTokenSource.httpClient)
 	}
+	token, err := fileTokenSource.OauthConfig.TokenSource(ctx, cache.token).Token()
+	if err != nil {
+		return nil, err
+	}
+	// A login saved while the refresh was in flight is newer, so it wins over the refreshed token.
+	changed, err := cache.load(path)
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		return cache.token, nil
+	}
+	if err := SaveToken(path, token); err != nil {
+		return nil, err
+	}
+	if cache.file, err = os.Stat(path); err != nil {
+		return nil, err
+	}
+	cache.token = token
 	return cache.token, nil
+}
+
+// load reads the file again if another process, such as 'lhctl login' in another terminal,
+// replaced it since the last read, and reports whether it did.
+func (cache *tokenCache) load(path string) (bool, error) {
+	file, err := os.Stat(path)
+	if err != nil {
+		return false, fmt.Errorf("OAuth2 is enabled but it was not possible to load the credentials: %w. Run 'lhctl login'", err)
+	}
+	if cache.token != nil && os.SameFile(cache.file, file) && cache.file.ModTime().Equal(file.ModTime()) {
+		return false, nil
+	}
+	token, err := readToken(path, file)
+	if err != nil {
+		return false, err
+	}
+	cache.token, cache.file = token, file
+	return true, nil
 }
 
 func readToken(path string, file os.FileInfo) (*oauth2.Token, error) {
 	// The file holds a refresh token, so it must stay readable only by the current user.
 	if file.Mode().Perm()&0o077 != 0 {
-		os.Chmod(path, 0o600)
+		if err := os.Chmod(path, 0o600); err != nil {
+			log.Printf("Warning: %s is readable by other users and its permissions can't be changed: %v", path, err)
+		}
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
