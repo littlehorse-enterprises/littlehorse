@@ -56,7 +56,8 @@ const CustomEdge: FC<EdgeProps<DiagramEdgeData>> = ({
 
   const size = edgeLabelSize(data)
   const hasMutation = (data?.variableMutations.length ?? 0) > 0
-  const hasCondition = data?.edgeCondition.oneofKind !== undefined
+  const hasChip = data?.isElseEdge || data?.edgeCondition.oneofKind !== undefined
+  const opacity = data?.fade ? 0.35 : undefined
   const { setModal, setShowModal } = useModal()
   const onClick = useCallback(() => {
     if (!data) return
@@ -71,7 +72,7 @@ const CustomEdge: FC<EdgeProps<DiagramEdgeData>> = ({
           key={index}
           id={`${id}-${index}`}
           path={path}
-          style={style}
+          style={opacity === undefined ? style : { ...style, opacity }}
           {...rest}
           interactionWidth={0}
           markerEnd={terminal ? markerEnd : undefined}
@@ -86,6 +87,7 @@ const CustomEdge: FC<EdgeProps<DiagramEdgeData>> = ({
             data-edge-id={id}
             style={{
               position: 'absolute',
+              opacity,
               width: size.w,
               height: size.h,
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
@@ -94,7 +96,7 @@ const CustomEdge: FC<EdgeProps<DiagramEdgeData>> = ({
           >
             <div onClick={onClick} className="flex h-full cursor-pointer flex-col items-center">
               {hasMutation && <CircleAlertIcon size={16} className="shrink-0 fill-gray-200" />}
-              {hasCondition && (
+              {hasChip && data && (
                 <div className="relative w-full flex-1">
                   <div
                     className="absolute left-1/2 top-1/2 flex items-center justify-center whitespace-nowrap rounded-md border border-violet-200 bg-white px-1.5 py-1"

@@ -32,7 +32,7 @@ import ReactFlow, {
 import 'reactflow/dist/base.css'
 import { DiagramProvider, NodeInContext, ThreadType } from '../context'
 import edgeTypes from './EdgeTypes'
-import { isBranchEdgeReached } from './EdgeTypes/edgeConditionDisplay'
+import { getNodeRunTransitions } from './EdgeTypes/edgeConditionDisplay'
 import { extractEdges } from './EdgeTypes/extractEdges'
 import { getNodeRunsList, LayoutManager } from './LayoutManager'
 import nodeTypes from './NodeTypes'
@@ -168,21 +168,24 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
 
   useEffect(() => {
     if (!wfRun) return
+    const transitions = getNodeRunTransitions(threadNodeRuns)
     setEdges(current =>
-      current.map(edge =>
-        edge.data
-          ? {
-              ...edge,
-              data: {
-                ...edge.data,
-                nodeOutputValues,
-                fade: edge.data.isConditionalBranchEdge ? !isBranchEdgeReached(edge.target, threadNodeRuns) : undefined,
-              },
-            }
-          : edge
-      )
+      current.map(edge => {
+        if (!edge.data) return edge
+        const parallel = threadSpec.nodes[edge.source]?.outgoingEdges.filter(e => e.sinkNodeName === edge.target)
+        const isBranch = edge.data.isConditionalBranchEdge
+        const reached =
+          isBranch && transitions && parallel?.length === 1
+            ? (transitions.get(edge.source)?.has(edge.target) ?? false)
+            : undefined
+        return {
+          ...edge,
+          animated: isBranch ? reached === true : edge.animated,
+          data: { ...edge.data, nodeOutputValues, fade: reached === false },
+        }
+      })
     )
-  }, [threadNodeRuns, nodeOutputValues, wfRun, setEdges])
+  }, [threadNodeRuns, threadSpec, nodeOutputValues, wfRun, setEdges])
 
   useEffect(() => {
     onThreadChange?.(thread)

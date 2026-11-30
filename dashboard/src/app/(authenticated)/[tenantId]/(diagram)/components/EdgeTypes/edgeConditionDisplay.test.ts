@@ -1,14 +1,17 @@
-import { Comparator, VariableAssignment } from 'littlehorse-client/proto'
+import { Comparator, Edge, ThreadSpec, VariableAssignment } from 'littlehorse-client/proto'
 import {
   formatNodeOutputSourceLabel,
   getEdgeOperandDisplayText,
   getOperandDisplayText,
   getTruthyConditionDisplayText,
   hasResolvedNodeOutput,
-  isBranchEdgeReached,
+  getNodeRunTransitions,
   isNopConditionalBranch,
   parseEdgeCondition,
 } from './edgeConditionDisplay'
+
+import { conditionLabelParts, edgeLabelSize } from './edgeLabel'
+import { extractEdges } from './extractEdges'
 
 const nodeOutput: VariableAssignment = {
   source: { oneofKind: 'nodeOutput', nodeOutput: { nodeName: '1-greet-TASK' } },
@@ -125,16 +128,68 @@ describe('operand display text', () => {
   })
 })
 
-describe('isBranchEdgeReached', () => {
-  it('is always true in the WfSpec view', () => {
-    expect(isBranchEdgeReached('2-greet-TASK', undefined)).toBe(true)
+describe('getNodeRunTransitions', () => {
+  const visit = (nodeName: string, position: number) => ({
+    nodeName,
+    id: { position, threadRunNumber: 0 },
   })
 
-  it('is true when the target node has a NodeRun', () => {
-    expect(isBranchEdgeReached('2-greet-TASK', [{ nodeName: '2-greet-TASK' }])).toBe(true)
+  it('does not infer a loop return from a previously visited entry', () => {
+    const transitions = getNodeRunTransitions([
+      visit('entry', 0),
+      visit('loop-entry', 1),
+      visit('loop-check', 2),
+      visit('exit', 3),
+    ])
+    expect(transitions?.get('loop-check')).toEqual(new Set(['exit']))
   })
 
-  it('is false when the target node was not executed', () => {
-    expect(isBranchEdgeReached('3-greet-TASK', [{ nodeName: '2-nop-NOP' }])).toBe(false)
+  it('follows numeric positions across lexical scan order and retains repeated transitions', () => {
+    const transitions = getNodeRunTransitions([
+      visit('loop-entry', 10),
+      visit('loop-check', 11),
+      visit('exit', 12),
+      visit('loop-check', 9),
+    ])
+    expect(transitions?.get('loop-check')).toEqual(new Set(['exit', 'loop-entry']))
   })
+
+  it('does not join visits across gaps', () => {
+    expect(getNodeRunTransitions([visit('check', 9), visit('exit', 11)])?.get('check')).toBeUndefined()
+  })
+})
+
+test.each([
+  [
+    [true, true, false],
+    [false, false, true],
+  ],
+  [
+    [true, false, false],
+    [false, false, false],
+  ],
+  [
+    [false, true],
+    [false, false],
+  ],
+  [[false], [false]],
+])('only labels a final fallback preceded by conditions as Else (%j)', (conditions, expected) => {
+  const outgoingEdges = conditions.map(conditional =>
+    Edge.create({
+      sinkNodeName: 'target',
+      edgeCondition: conditional
+        ? { oneofKind: 'condition', condition: variable('enabled') }
+        : { oneofKind: undefined },
+    })
+  )
+  const edges = extractEdges(
+    ThreadSpec.create({ nodes: { check: { outgoingEdges, node: { oneofKind: 'nop', nop: {} } } } })
+  )
+  expect(edges.map(edge => edge.data?.isElseEdge)).toEqual(expected)
+  expect(edges.map(edge => conditionLabelParts(edge.data!)[0]?.text)).toEqual(
+    conditions.map((conditional, index) => (conditional ? 'If' : expected[index] ? 'Else' : undefined))
+  )
+  expect(edges.map(edge => Boolean(edgeLabelSize(edge.data)))).toEqual(
+    conditions.map((conditional, index) => conditional || expected[index])
+  )
 })

@@ -21,7 +21,6 @@ const sceneEdge = (id: string): SceneEdge => ({
   source: id,
   target: 'sink',
   targetHandle: 'target-0',
-  inLoop: false,
   hasLabel: true,
   missingSourceHandle: false,
   missingTargetHandle: false,
@@ -149,4 +148,23 @@ test('parallel conditional branches get separate horizontal label runs and one a
   expect(
     [...routes.values()].flatMap(route => route.paths.filter(path => pathReachesTarget(path, route.points)))
   ).toHaveLength(1)
+})
+
+test('only the expected loop return is exempt from the forward direction check', () => {
+  const scene = {
+    nodes: [
+      { id: 'header', type: 'nop', rect: { x: 100, y: 0, w: 20, h: 20 } },
+      { id: 'body', type: 'nop', rect: { x: 0, y: 0, w: 20, h: 20 } },
+      { id: 'check', type: 'nop', rect: { x: 200, y: 0, w: 20, h: 20 } },
+    ],
+    edges: [
+      { ...sceneEdge('body-entry'), source: 'header', target: 'body' },
+      { ...sceneEdge('body-exit'), source: 'body', target: 'check' },
+      { ...sceneEdge('return'), source: 'check', target: 'header' },
+    ],
+  }
+  const { defects } = checkScene(scene, new Set(['return']))
+  expect(defects.filter(defect => defect.type === 'forward-edge-goes-backwards')).toEqual([
+    { type: 'forward-edge-goes-backwards', detail: 'body-entry' },
+  ])
 })

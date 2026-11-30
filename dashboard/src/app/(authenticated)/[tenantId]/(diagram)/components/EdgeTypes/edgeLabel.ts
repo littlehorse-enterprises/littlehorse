@@ -13,6 +13,7 @@ import {
 export type LabelPartKind = 'keyword' | 'source' | 'output' | 'literal' | 'operator'
 export type LabelPart = { text: string; kind: LabelPartKind; title?: string }
 export type LabelEdge = EdgeProto & {
+  isElseEdge?: boolean
   nodeOutputValues?: VariableDisplayContext['nodeOutputValues']
 }
 
@@ -34,7 +35,7 @@ const operandPart = (assignment: VariableAssignment, context?: VariableDisplayCo
 
 export const conditionLabelParts = (edge: LabelEdge): LabelPart[] => {
   const parsed = parseEdgeCondition(edge.edgeCondition)
-  if (!parsed) return []
+  if (!parsed) return edge.isElseEdge ? [{ text: 'Else', kind: 'keyword' }] : []
   const context = edge.nodeOutputValues ? { nodeOutputValues: edge.nodeOutputValues } : undefined
   const keyword: LabelPart = { text: 'If', kind: 'keyword' }
   if (parsed.isTruthyCheck && parsed.leftOperand) {

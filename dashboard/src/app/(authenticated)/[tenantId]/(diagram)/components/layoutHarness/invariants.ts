@@ -46,7 +46,7 @@ export interface Verdict {
   crossings: number
 }
 
-export const checkScene = (scene: Scene): Verdict => {
+export const checkScene = (scene: Scene, expectedBackEdges: ReadonlySet<string> = new Set()): Verdict => {
   const defects: Defect[] = []
   const { nodes, edges } = scene
   const nodeById = new Map(nodes.map(n => [n.id, n]))
@@ -103,11 +103,9 @@ export const checkScene = (scene: Scene): Verdict => {
     if (count > 1) defects.push({ type: 'handle-fan-in', detail: `${handle}: ${count} terminal edges (maximum 1)` })
   }
 
-  // 4. In a left-to-right layered layout, every non-loop edge flows forward.
-  //    Edges inside a loop of the spec are exempt: a loop drawn left to right
-  //    has to send at least one of its edges back.
+  // 4. Check forward edges, including forward edges inside loop bodies.
   for (const edge of edges) {
-    if (edge.inLoop) continue
+    if (expectedBackEdges.has(edge.id)) continue
     const source = nodeById.get(edge.source)!
     const target = nodeById.get(edge.target)!
     if (rectCenter(target.rect).x < rectCenter(source.rect).x - 1) {

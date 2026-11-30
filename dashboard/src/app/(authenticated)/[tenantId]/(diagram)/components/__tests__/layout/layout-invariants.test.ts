@@ -34,6 +34,13 @@ type Baseline = Record<string, { defects: Record<string, number>; crossings: num
 
 const loadBaseline = (): Baseline => JSON.parse(readFileSync(BASELINE_PATH, 'utf-8'))
 
+// These are the fixture loop returns that the left-to-right layout routes backwards.
+const expectedBackEdges: Record<string, string[]> = {
+  'empty-body-loop--rw-c29cq-97.json::entrypoint': ['3-nop-NOP-2-nop-NOP-0'],
+  'loop-1--rw-c29cq-36.json::entrypoint': ['3-nop-NOP-1-nop-NOP-0'],
+  'usertask-loop-0--rw-c29cq-121.json::entrypoint': ['4-nop-NOP-2-nop-NOP-0'],
+}
+
 const STRICT = process.env.STRICT === '1'
 const UPDATE = process.env.UPDATE_LAYOUT_BASELINE === '1'
 
@@ -78,7 +85,9 @@ describe('diagram layout invariants', () => {
         }
         for (const count of terminals.values()) expect(count).toBe(1)
 
-        const { defects, crossings } = checkScene(scene)
+        const backEdges = expectedBackEdges[caseKey] ?? []
+        expect(scene.edges.map(edge => edge.id)).toEqual(expect.arrayContaining(backEdges))
+        const { defects, crossings } = checkScene(scene, new Set(backEdges))
         const counts = countByType(defects)
         measured[caseKey] = { defects: counts, crossings }
 

@@ -19,8 +19,6 @@ export interface SceneEdge {
   source: string
   target: string
   targetHandle: string
-  /** Source and target can reach each other, so the edge is part of a loop in the spec. */
-  inLoop: boolean
   hasLabel: boolean
   labelRect?: Rect
   polyline: Polyline
@@ -39,45 +37,8 @@ export const rendersHandle = (nodeType: string, type: 'source' | 'target', id: s
   return id === 'source-0'
 }
 
-/** Groups nodes that can all reach one another (Tarjan's strongly connected components). */
-const loopGroups = (spec: ThreadSpec): Map<string, number> => {
-  const group = new Map<string, number>()
-  const index = new Map<string, number>()
-  const low = new Map<string, number>()
-  const stack: string[] = []
-  const onStack = new Set<string>()
-  let next = 0
-  let groups = 0
-  const visit = (id: string) => {
-    index.set(id, next)
-    low.set(id, next++)
-    stack.push(id)
-    onStack.add(id)
-    for (const { sinkNodeName } of spec.nodes[id]?.outgoingEdges ?? []) {
-      if (!index.has(sinkNodeName)) {
-        visit(sinkNodeName)
-        low.set(id, Math.min(low.get(id)!, low.get(sinkNodeName)!))
-      } else if (onStack.has(sinkNodeName)) {
-        low.set(id, Math.min(low.get(id)!, index.get(sinkNodeName)!))
-      }
-    }
-    if (low.get(id) === index.get(id)) {
-      let member: string
-      do {
-        member = stack.pop()!
-        onStack.delete(member)
-        group.set(member, groups)
-      } while (member !== id)
-      groups++
-    }
-  }
-  for (const id of Object.keys(spec.nodes)) if (!index.has(id)) visit(id)
-  return group
-}
-
 export const buildScene = async (threadSpec: ThreadSpec): Promise<Scene> => {
   const spec = ThreadSpec.clone(threadSpec)
-  const groups = loopGroups(spec)
   const rfNodes = extractNodes(spec)
   const rfEdges = extractEdges(spec)
   const { graph, routes } = await layoutDiagram(rfNodes, rfEdges)
@@ -111,7 +72,6 @@ export const buildScene = async (threadSpec: ThreadSpec): Promise<Scene> => {
       source: edge.source,
       target: edge.target,
       targetHandle: edge.targetHandle ?? 'target-0',
-      inLoop: groups.get(edge.source) === groups.get(edge.target),
       hasLabel: size !== undefined,
       labelRect,
       polyline: route.points,
