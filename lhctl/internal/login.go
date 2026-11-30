@@ -66,7 +66,7 @@ func run(cmd *cobra.Command, args []string) {
 		Scopes:      []string{oidc.ScopeOpenID},
 	}
 
-	session, err := newLoginSession(oauthProvider, oauth2Config, lhConfig.OauthConfig.CredentialsLocation)
+	session, err := newLoginSession(oauthProvider, oauth2Config)
 	if err != nil {
 		Fatal(err)
 	}
@@ -75,8 +75,10 @@ func run(cmd *cobra.Command, args []string) {
 	if err != nil {
 		Fatal(err)
 	}
+	loginCtx, cancelLogin := context.WithCancel(ctx)
+	defer cancelLogin()
 	localServer := &http.Server{
-		Handler:           newLoginMux(ctx, session),
+		Handler:           newLoginMux(loginCtx, session),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	serveErr := make(chan error, 1)
@@ -88,18 +90,28 @@ func run(cmd *cobra.Command, args []string) {
 		fmt.Printf("Open %s in your browser to log in\n", loginURL)
 	}
 
+	var token *oauth2.Token
 	select {
-	case err = <-session.result:
+	case result := <-session.result:
+		token, err = result.token, result.err
 	case err = <-serveErr:
 	case <-time.After(loginTimeout):
 		err = errors.New("timed out waiting for the login to finish")
 	}
 
-	// Lets the callback finish sending its page before the process exits.
+	// Aborts a callback still exchanging the code, and lets one that finished send its page.
+	cancelLogin()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	localServer.Shutdown(shutdownCtx)
 
+	// Only a result received above is saved, so a callback that ends after the timeout can't log in.
+	if err == nil {
+		var data []byte
+		if data, err = json.MarshalIndent(token, "", "    "); err == nil {
+			err = os.WriteFile(lhConfig.OauthConfig.CredentialsLocation, data, 0644)
+		}
+	}
 	if err != nil {
 		Fatal(err)
 	}
@@ -129,19 +141,23 @@ func randString(nByte int) (string, error) {
 // loginSession holds the values of one login. They stay in this process, so no
 // other site or local service can read or set them.
 type loginSession struct {
-	provider            *oidc.Provider
-	issuer              string
-	issRequired         bool
-	config              oauth2.Config
-	credentialsLocation string
-	state               string
-	nonce               string
-	verifier            string
-	claimed             atomic.Bool
-	result              chan error
+	provider    *oidc.Provider
+	issuer      string
+	issRequired bool
+	config      oauth2.Config
+	state       string
+	nonce       string
+	verifier    string
+	claimed     atomic.Bool
+	result      chan callbackResult
 }
 
-func newLoginSession(provider *oidc.Provider, config oauth2.Config, credentialsLocation string) (*loginSession, error) {
+type callbackResult struct {
+	token *oauth2.Token
+	err   error
+}
+
+func newLoginSession(provider *oidc.Provider, config oauth2.Config) (*loginSession, error) {
 	var discovery struct {
 		Issuer      string `json:"issuer"`
 		IssRequired bool   `json:"authorization_response_iss_parameter_supported"`
@@ -158,15 +174,14 @@ func newLoginSession(provider *oidc.Provider, config oauth2.Config, credentialsL
 		return nil, err
 	}
 	return &loginSession{
-		provider:            provider,
-		issuer:              discovery.Issuer,
-		issRequired:         discovery.IssRequired,
-		config:              config,
-		credentialsLocation: credentialsLocation,
-		state:               state,
-		nonce:               nonce,
-		verifier:            oauth2.GenerateVerifier(),
-		result:              make(chan error, 1),
+		provider:    provider,
+		issuer:      discovery.Issuer,
+		issRequired: discovery.IssRequired,
+		config:      config,
+		state:       state,
+		nonce:       nonce,
+		verifier:    oauth2.GenerateVerifier(),
+		result:      make(chan callbackResult, 1),
 	}, nil
 }
 
@@ -188,65 +203,60 @@ func (s *loginSession) handleCallback(ctx context.Context) http.HandlerFunc {
 			return
 		}
 
-		err := s.completeLogin(ctx, query)
+		token, err := s.completeLogin(ctx, query)
 		if err != nil {
 			http.Error(w, "Login failed. Check the terminal for details.", http.StatusBadRequest)
 		} else {
 			w.Write(loginSuccessPage)
 		}
-		s.result <- err
+		s.result <- callbackResult{token, err}
 	}
 }
 
-func (s *loginSession) completeLogin(ctx context.Context, query url.Values) error {
+func (s *loginSession) completeLogin(ctx context.Context, query url.Values) (*oauth2.Token, error) {
 	// RFC 9207: the response must come from this login's issuer, and must name it
 	// if the provider's discovery says it always does.
 	iss := query.Get("iss")
 	if iss == "" && s.issRequired {
-		return errors.New("login response has no iss parameter, but the provider always sends it")
+		return nil, errors.New("login response has no iss parameter, but the provider always sends it")
 	}
 	if iss != "" && iss != s.issuer {
-		return fmt.Errorf("login response came from issuer %q, expected %q", iss, s.issuer)
+		return nil, fmt.Errorf("login response came from issuer %q, expected %q", iss, s.issuer)
 	}
 	if loginError := query.Get("error"); loginError != "" {
 		if description := query.Get("error_description"); description != "" {
-			return fmt.Errorf("login failed: %s: %s", loginError, description)
+			return nil, fmt.Errorf("login failed: %s: %s", loginError, description)
 		}
-		return fmt.Errorf("login failed: %s", loginError)
+		return nil, fmt.Errorf("login failed: %s", loginError)
 	}
 	code := query.Get("code")
 	if code == "" {
-		return errors.New("login response has no authorization code")
+		return nil, errors.New("login response has no authorization code")
 	}
 
 	oauth2Token, err := s.config.Exchange(ctx, code, oauth2.VerifierOption(s.verifier))
 	if err != nil {
-		return fmt.Errorf("failed to exchange token: %w", err)
+		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
 	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
 	if !ok {
-		return errors.New("no id_token field in oauth2 token")
+		return nil, errors.New("no id_token field in oauth2 token")
 	}
 
 	idToken, err := s.provider.Verifier(&oidc.Config{ClientID: s.config.ClientID}).Verify(ctx, rawIDToken)
 	if err != nil {
-		return fmt.Errorf("failed to verify ID token: %w", err)
+		return nil, fmt.Errorf("failed to verify ID token: %w", err)
 	}
 	if subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(s.nonce)) != 1 {
-		return errors.New("nonce did not match")
+		return nil, errors.New("nonce did not match")
 	}
 	// go-oidc fails when at_hash is missing, and providers may omit it.
 	if idToken.AccessTokenHash != "" {
 		if err := idToken.VerifyAccessToken(oauth2Token.AccessToken); err != nil {
-			return fmt.Errorf("access token does not match the ID token: %w", err)
+			return nil, fmt.Errorf("access token does not match the ID token: %w", err)
 		}
 	}
-
-	data, err := json.MarshalIndent(oauth2Token, "", "    ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(s.credentialsLocation, data, 0644)
+	return oauth2Token, nil
 }
 
 var loginSuccessPage = []byte(`

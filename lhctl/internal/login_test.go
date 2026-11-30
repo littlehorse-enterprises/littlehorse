@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -127,7 +125,7 @@ func newTestSession(t *testing.T, setup ...func(*fakeProvider)) (*loginSession, 
 		Endpoint:    provider.Endpoint(),
 		Scopes:      []string{oidc.ScopeOpenID},
 	}
-	session, err := newLoginSession(provider, config, filepath.Join(t.TempDir(), "credentials.json"))
+	session, err := newLoginSession(provider, config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,12 +146,12 @@ func callbackURL(session *loginSession, params url.Values) string {
 }
 
 // loginResult returns the login result, and false if the login is still waiting.
-func loginResult(session *loginSession) (error, bool) {
+func loginResult(session *loginSession) (callbackResult, bool) {
 	select {
-	case err := <-session.result:
-		return err, true
+	case result := <-session.result:
+		return result, true
 	default:
-		return nil, false
+		return callbackResult{}, false
 	}
 }
 
@@ -191,8 +189,9 @@ func TestLoginExchangesCodeWithPKCEVerifier(t *testing.T) {
 
 	response := serve(ctx, session, http.MethodGet, callbackURL(session, url.Values{"code": {"test-code"}}))
 
-	if err, done := loginResult(session); !done || err != nil {
-		t.Fatalf("login result = %v (done %v), want success", err, done)
+	result, done := loginResult(session)
+	if !done || result.err != nil {
+		t.Fatalf("login result = %v (done %v), want success", result.err, done)
 	}
 	if response.Code != http.StatusOK {
 		t.Errorf("callback status = %d, want %d", response.Code, http.StatusOK)
@@ -200,16 +199,8 @@ func TestLoginExchangesCodeWithPKCEVerifier(t *testing.T) {
 	if !reflect.DeepEqual(idp.verifiers, []string{session.verifier}) {
 		t.Errorf("token endpoint received verifiers %q, want [%q]", idp.verifiers, session.verifier)
 	}
-	data, err := os.ReadFile(session.credentialsLocation)
-	if err != nil {
-		t.Fatalf("credentials were not written: %v", err)
-	}
-	var token oauth2.Token
-	if err := json.Unmarshal(data, &token); err != nil {
-		t.Fatalf("invalid credentials file: %v", err)
-	}
-	if token.AccessToken != "test-access-token" || token.RefreshToken != "test-refresh-token" {
-		t.Errorf("credentials = %+v, want the tokens from the provider", token)
+	if result.token.AccessToken != "test-access-token" || result.token.RefreshToken != "test-refresh-token" {
+		t.Errorf("token = %+v, want the tokens from the provider", result.token)
 	}
 }
 
@@ -221,16 +212,16 @@ func TestCallbackWithoutTheLoginStateKeepsWaiting(t *testing.T) {
 			t.Errorf("%s: status = %d, want %d", target, response.Code, http.StatusBadRequest)
 		}
 	}
-	if err, done := loginResult(session); done {
-		t.Fatalf("login finished with %v, want it to keep waiting", err)
+	if result, done := loginResult(session); done {
+		t.Fatalf("login finished with %v, want it to keep waiting", result.err)
 	}
 	if len(idp.verifiers) != 0 {
 		t.Errorf("token endpoint was called %d times, want 0", len(idp.verifiers))
 	}
 
 	serve(ctx, session, http.MethodGet, callbackURL(session, url.Values{"code": {"test-code"}}))
-	if err, done := loginResult(session); !done || err != nil {
-		t.Fatalf("login result = %v (done %v), want success", err, done)
+	if result, done := loginResult(session); !done || result.err != nil {
+		t.Fatalf("login result = %v (done %v), want success", result.err, done)
 	}
 }
 
@@ -284,17 +275,30 @@ func TestCallbackFailures(t *testing.T) {
 
 			response := serve(ctx, session, http.MethodGet, callbackURL(session, test.params))
 
-			err, done := loginResult(session)
-			if !done || err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("login result = %v (done %v), want an error containing %q", err, done, test.want)
+			result, done := loginResult(session)
+			if !done || result.err == nil || !strings.Contains(result.err.Error(), test.want) {
+				t.Fatalf("login result = %v (done %v), want an error containing %q", result.err, done, test.want)
 			}
 			if response.Code != http.StatusBadRequest {
 				t.Errorf("callback status = %d, want %d", response.Code, http.StatusBadRequest)
 			}
-			if _, statErr := os.Stat(session.credentialsLocation); !errors.Is(statErr, os.ErrNotExist) {
-				t.Errorf("credentials were written after a failed login")
+			if result.token != nil {
+				t.Errorf("a failed login returned a token")
 			}
 		})
+	}
+}
+
+func TestCallbackAfterLoginStoppedWaitingIsAborted(t *testing.T) {
+	session, _, ctx := newTestSession(t)
+	loginCtx, cancelLogin := context.WithCancel(ctx)
+	cancelLogin()
+
+	serve(loginCtx, session, http.MethodGet, callbackURL(session, url.Values{"code": {"test-code"}}))
+
+	result, done := loginResult(session)
+	if !done || !errors.Is(result.err, context.Canceled) || result.token != nil {
+		t.Fatalf("login result = %v, token %v (done %v), want the exchange cancelled", result.err, result.token, done)
 	}
 }
 
@@ -321,15 +325,15 @@ func TestCallbackIssuerParameter(t *testing.T) {
 
 			serve(ctx, session, http.MethodGet, callbackURL(session, params))
 
-			err, done := loginResult(session)
+			result, done := loginResult(session)
 			if !done {
 				t.Fatal("login is still waiting")
 			}
-			if test.want == "" && err != nil {
-				t.Errorf("login failed: %v", err)
+			if test.want == "" && result.err != nil {
+				t.Errorf("login failed: %v", result.err)
 			}
-			if test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
-				t.Errorf("login result = %v, want an error containing %q", err, test.want)
+			if test.want != "" && (result.err == nil || !strings.Contains(result.err.Error(), test.want)) {
+				t.Errorf("login result = %v, want an error containing %q", result.err, test.want)
 			}
 		})
 	}
