@@ -1,18 +1,6 @@
 name: release
-run-name: Release ${{ inputs.release_tag || github.ref_name }}
+run-name: Release ${{ github.ref_name }}
 on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Existing stable release tag to recover
-        type: string
-        required: true
-        default: v1.1.3
-      source_run_id:
-        description: Original release run containing the lhctl artifact
-        type: string
-        required: true
-        default: "46453829225"
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+*"
@@ -23,7 +11,6 @@ permissions:
   id-token: write
 jobs:
   prepare:
-    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.set_tag.outputs.tag }}
@@ -280,7 +267,6 @@ jobs:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
 
   build-lhctl:
-    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -348,127 +334,3 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create ${{ github.ref_name }} -t ${{ github.ref_name }} -F CHANGELOG.md dist/lhctl_* --prerelease
-
-  recover-js-release:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: write
-      id-token: write
-    concurrency:
-      group: recover-js-release-${{ inputs.release_tag }}
-      cancel-in-progress: false
-    env:
-      RELEASE_TAG: ${{ inputs.release_tag }}
-      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-    steps:
-      - name: Validate recovery inputs
-        id: release
-        run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Recovery requires an existing stable tag such as v1.1.3."
-            exit 1
-          fi
-          if [[ ! "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
-            echo "::error::The source run ID must be numeric."
-            exit 1
-          fi
-          VERSION="${RELEASE_TAG#v}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "npm_tag=release-${VERSION%.*}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout existing release tag
-        uses: actions/checkout@v7
-        with:
-          ref: refs/tags/${{ inputs.release_tag }}
-          fetch-depth: 0
-
-      - name: Verify artifact source
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/recovery-source.json"
-          jq -e --arg sha "$(git rev-parse HEAD)" --arg tag "$RELEASE_TAG" '
-            .head_sha == $sha and .head_branch == $tag and
-            .event == "push" and .path == ".github/workflows/release.yml"
-          ' "$RUNNER_TEMP/recovery-source.json"
-
-      - name: Download original CLI archives
-        uses: actions/download-artifact@v8
-        with:
-          name: lhctl
-          path: dist
-          run-id: ${{ inputs.source_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verify CLI archives
-        run: |
-          if ! compgen -G 'dist/lhctl_*' > /dev/null; then
-            echo "::error::The original run has no lhctl release archives."
-            exit 1
-          fi
-
-      - name: Setup NodeJS
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          registry-url: "https://registry.npmjs.org"
-          package-manager-cache: false
-
-      - name: Check whether the JS package is already published
-        id: npm
-        working-directory: ./sdk-js
-        env:
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          node --input-type=module <<'NODE'
-          import { appendFileSync, readFileSync } from 'node:fs';
-          const { name } = JSON.parse(readFileSync('package.json', 'utf8'));
-          const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/${process.env.RELEASE_VERSION}`);
-          if (!response.ok && response.status !== 404) {
-            throw new Error(`npm version check failed: HTTP ${response.status}`);
-          }
-          appendFileSync(process.env.GITHUB_OUTPUT, `publish=${response.status === 404}\n`);
-          NODE
-
-      - name: Build and test the JS package
-        if: ${{ steps.npm.outputs.publish == 'true' }}
-        working-directory: ./sdk-js
-        env:
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          npm ci
-          npm test
-          npm pkg set "version=$RELEASE_VERSION"
-          npm run build
-
-      - name: Generate a changelog
-        uses: orhun/git-cliff-action@v4
-        with:
-          config: cliff.toml
-          # Stable and RC tags can point to the same commit.
-          args: >-
-            --verbose --latest --use-branch-tags
-            --tag-pattern '^v[0-9]+\.[0-9]+\.[0-9]+$'
-        env:
-          OUTPUT: CHANGELOG.md
-
-      - name: Publish the JS maintenance release
-        if: ${{ steps.npm.outputs.publish == 'true' }}
-        working-directory: ./sdk-js
-        env:
-          NPM_TAG: ${{ steps.release.outputs.npm_tag }}
-        run: npm publish --access public --tag "$NPM_TAG"
-
-      - name: Finish the existing release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/lhctl_* --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$RELEASE_TAG" dist/lhctl_* \
-              --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
-              --title "$RELEASE_TAG" --notes-file CHANGELOG.md
-          fi
