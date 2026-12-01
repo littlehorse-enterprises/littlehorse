@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/littlehorse-enterprises/littlehorse/sdk-go/littlehorse"
 	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
 	"golang.org/x/oauth2"
@@ -107,10 +107,7 @@ func run(cmd *cobra.Command, args []string) {
 
 	// Only a result received above is saved, so a callback that ends after the timeout can't log in.
 	if err == nil {
-		var data []byte
-		if data, err = json.MarshalIndent(token, "", "    "); err == nil {
-			err = os.WriteFile(lhConfig.OauthConfig.CredentialsLocation, data, 0644)
-		}
+		err = littlehorse.SaveToken(lhConfig.OauthConfig.CredentialsLocation, token)
 	}
 	if err != nil {
 		Fatal(err)
