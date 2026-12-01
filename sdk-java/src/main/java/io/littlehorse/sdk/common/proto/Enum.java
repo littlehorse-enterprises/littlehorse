@@ -48,6 +48,7 @@ private static final long serialVersionUID = 0L;
             io.littlehorse.sdk.common.proto.Enum.class, io.littlehorse.sdk.common.proto.Enum.Builder.class);
   }
 
+  private int bitField0_;
   public static final int NAME_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object name_ = "";
@@ -95,6 +96,37 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int BACKING_VALUE_FIELD_NUMBER = 2;
+  private int backingValue_ = 0;
+  /**
+   * <pre>
+   * The backing value resolved by the server from the declared InlineEnumDef.
+   * Clients may omit this field. The server must overwrite client-supplied
+   * values with the authoritative value from the definition.
+   * </pre>
+   *
+   * <code>optional int32 backing_value = 2;</code>
+   * @return Whether the backingValue field is set.
+   */
+  @java.lang.Override
+  public boolean hasBackingValue() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * The backing value resolved by the server from the declared InlineEnumDef.
+   * Clients may omit this field. The server must overwrite client-supplied
+   * values with the authoritative value from the definition.
+   * </pre>
+   *
+   * <code>optional int32 backing_value = 2;</code>
+   * @return The backingValue.
+   */
+  @java.lang.Override
+  public int getBackingValue() {
+    return backingValue_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -112,6 +144,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(name_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 1, name_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeInt32(2, backingValue_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -123,6 +158,10 @@ private static final long serialVersionUID = 0L;
     size = 0;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(name_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(1, name_);
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(2, backingValue_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -141,6 +180,11 @@ private static final long serialVersionUID = 0L;
 
     if (!getName()
         .equals(other.getName())) return false;
+    if (hasBackingValue() != other.hasBackingValue()) return false;
+    if (hasBackingValue()) {
+      if (getBackingValue()
+          != other.getBackingValue()) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -154,6 +198,10 @@ private static final long serialVersionUID = 0L;
     hash = (19 * hash) + getDescriptor().hashCode();
     hash = (37 * hash) + NAME_FIELD_NUMBER;
     hash = (53 * hash) + getName().hashCode();
+    if (hasBackingValue()) {
+      hash = (37 * hash) + BACKING_VALUE_FIELD_NUMBER;
+      hash = (53 * hash) + getBackingValue();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -290,6 +338,7 @@ private static final long serialVersionUID = 0L;
       super.clear();
       bitField0_ = 0;
       name_ = "";
+      backingValue_ = 0;
       return this;
     }
 
@@ -326,6 +375,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000001) != 0)) {
         result.name_ = name_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        result.backingValue_ = backingValue_;
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -344,6 +399,9 @@ private static final long serialVersionUID = 0L;
         name_ = other.name_;
         bitField0_ |= 0x00000001;
         onChanged();
+      }
+      if (other.hasBackingValue()) {
+        setBackingValue(other.getBackingValue());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -376,6 +434,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000001;
               break;
             } // case 10
+            case 16: {
+              backingValue_ = input.readInt32();
+              bitField0_ |= 0x00000002;
+              break;
+            } // case 16
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -481,6 +544,70 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       name_ = value;
       bitField0_ |= 0x00000001;
+      onChanged();
+      return this;
+    }
+
+    private int backingValue_ ;
+    /**
+     * <pre>
+     * The backing value resolved by the server from the declared InlineEnumDef.
+     * Clients may omit this field. The server must overwrite client-supplied
+     * values with the authoritative value from the definition.
+     * </pre>
+     *
+     * <code>optional int32 backing_value = 2;</code>
+     * @return Whether the backingValue field is set.
+     */
+    @java.lang.Override
+    public boolean hasBackingValue() {
+      return ((bitField0_ & 0x00000002) != 0);
+    }
+    /**
+     * <pre>
+     * The backing value resolved by the server from the declared InlineEnumDef.
+     * Clients may omit this field. The server must overwrite client-supplied
+     * values with the authoritative value from the definition.
+     * </pre>
+     *
+     * <code>optional int32 backing_value = 2;</code>
+     * @return The backingValue.
+     */
+    @java.lang.Override
+    public int getBackingValue() {
+      return backingValue_;
+    }
+    /**
+     * <pre>
+     * The backing value resolved by the server from the declared InlineEnumDef.
+     * Clients may omit this field. The server must overwrite client-supplied
+     * values with the authoritative value from the definition.
+     * </pre>
+     *
+     * <code>optional int32 backing_value = 2;</code>
+     * @param value The backingValue to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBackingValue(int value) {
+
+      backingValue_ = value;
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * The backing value resolved by the server from the declared InlineEnumDef.
+     * Clients may omit this field. The server must overwrite client-supplied
+     * values with the authoritative value from the definition.
+     * </pre>
+     *
+     * <code>optional int32 backing_value = 2;</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearBackingValue() {
+      bitField0_ = (bitField0_ & ~0x00000002);
+      backingValue_ = 0;
       onChanged();
       return this;
     }

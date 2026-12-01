@@ -165,31 +165,32 @@ public final class TypeDefinitionOuterClass extends com.google.protobuf.Generate
       "e.StructH\000\022#\n\005array\030\014 \001(\0132\022.littlehorse." +
       "ArrayH\000\022\037\n\003map\030\r \001(\0132\020.littlehorse.MapH\000" +
       "\022!\n\004enum\030\016 \001(\0132\021.littlehorse.EnumH\000B\007\n\005v" +
-      "alueJ\004\010\001\020\002\"\024\n\004Enum\022\014\n\004name\030\001 \001(\t\"\312\001\n\003Map" +
-      "\022\'\n\007entries\030\001 \003(\0132\026.littlehorse.Map.Entr" +
-      "y\0220\n\010map_type\030\002 \001(\0132\031.littlehorse.Inline" +
-      "MapDefH\000\210\001\001\032[\n\005Entry\022\'\n\003key\030\001 \001(\0132\032.litt" +
-      "lehorse.VariableValue\022)\n\005value\030\002 \001(\0132\032.l" +
-      "ittlehorse.VariableValueB\013\n\t_map_type\"{\n" +
-      "\005Array\022)\n\005items\030\001 \003(\0132\032.littlehorse.Vari" +
-      "ableValue\0226\n\014element_type\030\002 \001(\0132\033.little" +
-      "horse.TypeDefinitionH\000\210\001\001B\017\n\r_element_ty" +
-      "pe\"d\n\006Struct\022/\n\rstruct_def_id\030\001 \001(\0132\030.li" +
-      "ttlehorse.StructDefId\022)\n\006struct\030\002 \001(\0132\031." +
-      "littlehorse.InlineStruct\"\216\001\n\014InlineStruc" +
-      "t\0225\n\006fields\030\001 \003(\0132%.littlehorse.InlineSt" +
-      "ruct.FieldsEntry\032G\n\013FieldsEntry\022\013\n\003key\030\001" +
-      " \001(\t\022\'\n\005value\030\002 \001(\0132\030.littlehorse.Struct" +
-      "Field:\0028\001\"H\n\013StructField\022)\n\005value\030\001 \001(\0132" +
-      "\032.littlehorse.VariableValue\022\016\n\006masked\030\002 " +
-      "\001(\010\"S\n\nReturnType\0225\n\013return_type\030\001 \001(\0132\033" +
-      ".littlehorse.TypeDefinitionH\000\210\001\001B\016\n\014_ret" +
-      "urn_type*\204\001\n\nComparator\022\r\n\tLESS_THAN\020\000\022\020" +
-      "\n\014GREATER_THAN\020\001\022\020\n\014LESS_THAN_EQ\020\002\022\023\n\017GR" +
-      "EATER_THAN_EQ\020\003\022\n\n\006EQUALS\020\004\022\016\n\nNOT_EQUAL" +
-      "S\020\005\022\006\n\002IN\020\006\022\n\n\006NOT_IN\020\007BM\n\037io.littlehors" +
-      "e.sdk.common.protoP\001Z\t.;lhproto\252\002\034Little" +
-      "Horse.Sdk.Common.Protob\006proto3"
+      "alueJ\004\010\001\020\002\"B\n\004Enum\022\014\n\004name\030\001 \001(\t\022\032\n\rback" +
+      "ing_value\030\002 \001(\005H\000\210\001\001B\020\n\016_backing_value\"\312" +
+      "\001\n\003Map\022\'\n\007entries\030\001 \003(\0132\026.littlehorse.Ma" +
+      "p.Entry\0220\n\010map_type\030\002 \001(\0132\031.littlehorse." +
+      "InlineMapDefH\000\210\001\001\032[\n\005Entry\022\'\n\003key\030\001 \001(\0132" +
+      "\032.littlehorse.VariableValue\022)\n\005value\030\002 \001" +
+      "(\0132\032.littlehorse.VariableValueB\013\n\t_map_t" +
+      "ype\"{\n\005Array\022)\n\005items\030\001 \003(\0132\032.littlehors" +
+      "e.VariableValue\0226\n\014element_type\030\002 \001(\0132\033." +
+      "littlehorse.TypeDefinitionH\000\210\001\001B\017\n\r_elem" +
+      "ent_type\"d\n\006Struct\022/\n\rstruct_def_id\030\001 \001(" +
+      "\0132\030.littlehorse.StructDefId\022)\n\006struct\030\002 " +
+      "\001(\0132\031.littlehorse.InlineStruct\"\216\001\n\014Inlin" +
+      "eStruct\0225\n\006fields\030\001 \003(\0132%.littlehorse.In" +
+      "lineStruct.FieldsEntry\032G\n\013FieldsEntry\022\013\n" +
+      "\003key\030\001 \001(\t\022\'\n\005value\030\002 \001(\0132\030.littlehorse." +
+      "StructField:\0028\001\"H\n\013StructField\022)\n\005value\030" +
+      "\001 \001(\0132\032.littlehorse.VariableValue\022\016\n\006mas" +
+      "ked\030\002 \001(\010\"S\n\nReturnType\0225\n\013return_type\030\001" +
+      " \001(\0132\033.littlehorse.TypeDefinitionH\000\210\001\001B\016" +
+      "\n\014_return_type*\204\001\n\nComparator\022\r\n\tLESS_TH" +
+      "AN\020\000\022\020\n\014GREATER_THAN\020\001\022\020\n\014LESS_THAN_EQ\020\002" +
+      "\022\023\n\017GREATER_THAN_EQ\020\003\022\n\n\006EQUALS\020\004\022\016\n\nNOT" +
+      "_EQUALS\020\005\022\006\n\002IN\020\006\022\n\n\006NOT_IN\020\007BM\n\037io.litt" +
+      "lehorse.sdk.common.protoP\001Z\t.;lhproto\252\002\034" +
+      "LittleHorse.Sdk.Common.Protob\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -257,7 +258,7 @@ public final class TypeDefinitionOuterClass extends com.google.protobuf.Generate
     internal_static_littlehorse_Enum_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_littlehorse_Enum_descriptor,
-        new java.lang.String[] { "Name", });
+        new java.lang.String[] { "Name", "BackingValue", });
     internal_static_littlehorse_Map_descriptor =
       getDescriptor().getMessageTypes().get(9);
     internal_static_littlehorse_Map_fieldAccessorTable = new

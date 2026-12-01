@@ -29,4 +29,27 @@ public interface EnumOrBuilder extends
    */
   com.google.protobuf.ByteString
       getNameBytes();
+
+  /**
+   * <pre>
+   * The backing value resolved by the server from the declared InlineEnumDef.
+   * Clients may omit this field. The server must overwrite client-supplied
+   * values with the authoritative value from the definition.
+   * </pre>
+   *
+   * <code>optional int32 backing_value = 2;</code>
+   * @return Whether the backingValue field is set.
+   */
+  boolean hasBackingValue();
+  /**
+   * <pre>
+   * The backing value resolved by the server from the declared InlineEnumDef.
+   * Clients may omit this field. The server must overwrite client-supplied
+   * values with the authoritative value from the definition.
+   * </pre>
+   *
+   * <code>optional int32 backing_value = 2;</code>
+   * @return The backingValue.
+   */
+  int getBackingValue();
 }
