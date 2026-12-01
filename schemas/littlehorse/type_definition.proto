@@ -157,6 +157,11 @@ message VariableValue {
 message Enum {
   // The name of the enum member. Must be unique within the InlineEnumDef.
   string name = 1;
+
+  // The backing value resolved by the server from the declared InlineEnumDef.
+  // Clients may omit this field. The server must overwrite client-supplied
+  // values with the authoritative value from the definition.
+  optional int32 backing_value = 2;
 }
 
 // A Map is a strongly-typed mapping from key values to value values.
