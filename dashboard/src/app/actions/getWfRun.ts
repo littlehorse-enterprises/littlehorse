@@ -11,11 +11,13 @@ type Props = {
   wfRunId: WfRunId
   tenantId: string
   includeNodeOutputs?: boolean
+  threadRunNumber?: number
 }
 
 const TASK_RUN_FETCH_CONCURRENCY = 10
 
 export type ThreadRunWithNodeRuns = ThreadRun & {
+  isArchived?: boolean
   nodeRuns: NodeRun[]
   nodeOutputValues?: Record<string, VariableValue>
 }
@@ -26,9 +28,25 @@ export type WfRunResponse = {
   variables: Variable[]
   variablesTooLarge: boolean
 }
-export const getWfRun = async ({ wfRunId, tenantId, includeNodeOutputs = true }: Props): Promise<WfRunResponse> => {
+export const getWfRun = async ({
+  wfRunId,
+  tenantId,
+  includeNodeOutputs = true,
+  threadRunNumber,
+}: Props): Promise<WfRunResponse> => {
   const client = await lhClient({ tenantId })
   const wfRun = await client.getWfRun(wfRunId)
+  if (
+    threadRunNumber !== undefined &&
+    Number.isInteger(threadRunNumber) &&
+    threadRunNumber >= 0 &&
+    !wfRun.threadRuns.some(thread => thread.number === threadRunNumber)
+  ) {
+    const inactive = await client.getInactiveThreadRun({ wfRunId, threadRunNumber }).catch(() => undefined)
+    if (inactive?.inactiveReason.oneofKind === 'archived' && inactive.threadRun) {
+      wfRun.threadRuns.push({ ...inactive.threadRun, isArchived: true } as ThreadRunWithNodeRuns)
+    }
+  }
   const source = wfRun.wfSpecSource
   if (source.oneofKind === undefined || (source.oneofKind === 'isInline' && !source.isInline)) {
     throw new Error('WfRun has no valid workflow definition source')
