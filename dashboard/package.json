@@ -84,7 +84,7 @@
   },
   "pnpm": {
     "overrides": {
-      "systeminformation": "^5.31.6",
+      "systeminformation": "^5.33.16",
       "form-data": "^4.0.6",
       "postcss": "^8.5.10",
       "brace-expansion": "^1.1.21",
