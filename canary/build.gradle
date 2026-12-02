@@ -3,7 +3,8 @@ plugins {
     id 'application'
     id 'checkstyle'
     id 'com.diffplug.spotless'
-    id "com.gradleup.shadow" version "9.1.0"
+    // Load ShadowJar for release-only fatJar tasks without changing assemble or Maven publications.
+    id "com.gradleup.shadow" version "9.1.0" apply false
     id 'io.freefair.lombok' version '8.14'
     id 'com.google.protobuf' version '0.9.5'
     id 'maven-publish'
@@ -85,6 +86,22 @@ spotless {
 
 application {
     mainClass = 'io.littlehorse.canary.Main'
+}
+
+tasks.register('fatJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveBaseName = 'littlehorse-canary'
+    archiveClassifier = 'all'
+    from sourceSets.main.output
+    configurations = [project.configurations.runtimeClasspath]
+    exclude 'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+            'module-info.class', 'META-INF/versions/**/module-info.class'
+    filesMatching('META-INF/services/**') {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    mergeServiceFiles()
+    manifest {
+        attributes 'Main-Class': application.mainClass.get()
+    }
 }
 
 java {

@@ -24,7 +24,7 @@ jobs:
           java-version: 25
 
       - name: Tests and Build
-        run: ./gradlew server:test server:shadowJar server:installDist -Pversion=${{ inputs.tag }}
+        run: ./gradlew server:test server:installDist -Pversion=${{ inputs.tag }}
 
       - uses: actions/upload-artifact@v7
         with:
