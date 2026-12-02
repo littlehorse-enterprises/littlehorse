@@ -129,6 +129,15 @@ dependencies {
     implementation platform("com.fasterxml.jackson:jackson-bom:${jacksonVersion}")
     testImplementation "org.apache.kafka:kafka-streams-test-utils:${kafkaVersion}"
 
+    constraints {
+        implementation("org.xerial.snappy:snappy-java:${snappyVersion}") {
+            because 'kafka 4.4.0 brings snappy-java 1.1.10.7, which has known CVEs'
+        }
+        implementation("at.yawk.lz4:lz4-java:${lz4Version}") {
+            because 'kafka 4.4.0 brings lz4-java 1.11.2, which has known CVEs'
+        }
+    }
+
     // Auth
     implementation "com.nimbusds:oauth2-oidc-sdk:${nimbusVersion}"
 
