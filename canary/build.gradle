@@ -40,6 +40,9 @@ dependencies {
         implementation("at.yawk.lz4:lz4-java:${lz4Version}") {
             because 'kafka 4.4.0 brings lz4-java 1.11.2, which has known CVEs'
         }
+        implementation("org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}") {
+            because 'javalin 7.3.0 brings kotlin-stdlib 2.2.20, flagged for CVE-2026-53914'
+        }
     }
 
     // Web API

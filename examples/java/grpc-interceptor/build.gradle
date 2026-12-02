@@ -31,6 +31,12 @@ dependencies {
 
     // Web server to expose the Prometheus scrape endpoint
     implementation "io.javalin:javalin:${javalinVersion}"
+
+    constraints {
+        implementation("org.jetbrains.kotlin:kotlin-stdlib:${kotlinStdlibVersion}") {
+            because 'javalin 7.3.0 brings kotlin-stdlib 2.2.20, flagged for CVE-2026-53914'
+        }
+    }
 }
 
 application {
