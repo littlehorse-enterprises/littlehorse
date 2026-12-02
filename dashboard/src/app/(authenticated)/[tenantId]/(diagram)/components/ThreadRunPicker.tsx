@@ -88,7 +88,8 @@ const RunSummary: FC<{
   name: string
   digits: number
   context?: string
-}> = ({ run, number, name, digits, context }) => {
+  compact?: boolean
+}> = ({ run, number, name, digits, context, compact }) => {
   const style = run && stateStyle(run)
   return (
     <span className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -104,9 +105,13 @@ const RunSummary: FC<{
         #{number}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        {/* The state pill wraps under the name on narrow screens so long names keep their distinguishing suffix. */}
-        <span className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1">
-          <span className="line-clamp-3 min-w-0 flex-auto text-left font-medium leading-5 [overflow-wrap:anywhere] group-aria-selected:font-semibold">
+        <span className={cn('flex min-w-0 items-start gap-x-3', !compact && 'flex-wrap gap-y-1')}>
+          <span
+            className={cn(
+              'min-w-0 text-left font-medium leading-5 group-aria-selected:font-semibold',
+              compact ? 'flex-1 truncate' : 'line-clamp-3 flex-auto [overflow-wrap:anywhere]'
+            )}
+          >
             {name}
           </span>
           {style && (
@@ -299,7 +304,7 @@ export const ThreadRunPicker: FC<Props> = ({ wfRun, selected, onSelect, variable
             number={selected.number}
             name={selected.name}
             digits={String(selected.number).length}
-            context={selectedRun && contextOf(selectedRun)}
+            compact
           />
           <ChevronDownIcon aria-hidden className="h-4 w-4 shrink-0 opacity-50" />
         </PopoverTrigger>

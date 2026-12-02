@@ -119,7 +119,8 @@ it('summarises run states and lists the queued numbers without opening the picke
 })
 
 it('finds fan-out runs by their input and failed runs by their error', () => {
-  const { search } = renderPicker({ name: 'entrypoint', number: 0 })
+  const { search } = renderPicker({ name: 'ship-7', number: 7 })
+  expect(screen.getByRole('button', { name: 'Thread run #7 ship-7 Running' })).toBeInTheDocument()
   fireEvent.change(search, { target: { value: 'order-1007' } })
   expect(screen.getAllByRole('option')).toHaveLength(1)
   expect(option(/#7 ship-7 Running order-1007/)).toBeInTheDocument()
