@@ -41,10 +41,12 @@ import io.littlehorse.sdk.common.proto.VariableValue.ValueCase;
 import io.littlehorse.server.streams.storeinternals.ReadOnlyMetadataManager;
 import io.littlehorse.server.streams.topology.core.ExecutionContext;
 import io.littlehorse.server.streams.topology.core.WfService;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
@@ -514,6 +516,35 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
         }
 
         return null;
+    }
+
+    /** Whether exposing this entire value would include any masked descendant. */
+    public boolean containsMaskedType(ReadOnlyMetadataManager manager) throws InvalidExpressionException {
+        return containsMaskedType(manager, new HashSet<>());
+    }
+
+    private boolean containsMaskedType(ReadOnlyMetadataManager manager, Set<String> visited)
+            throws InvalidExpressionException {
+        if (masked) return true;
+        switch (definedTypeCase) {
+            case STRUCT_DEF_ID:
+                if (!visited.add(structDefId.toString())) return false;
+                StructDefModel structDef = new WfService(manager).getStructDef(structDefId);
+                if (structDef == null) throw new InvalidExpressionException("StructDef not found: " + structDefId);
+                return new TypeDefinitionModel(structDef.getStructDef()).containsMaskedType(manager, visited);
+            case INLINE_STRUCT_DEF:
+                for (StructFieldDefModel field : inlineStructDef.getFields().values()) {
+                    if (field.getFieldType().containsMaskedType(manager, visited)) return true;
+                }
+                return false;
+            case INLINE_ARRAY_DEF:
+                return inlineArrayDef.getArrayType().containsMaskedType(manager, visited);
+            case INLINE_MAP_DEF:
+                return inlineMapDef.getKeyType().containsMaskedType(manager, visited)
+                        || inlineMapDef.getValueType().containsMaskedType(manager, visited);
+            default:
+                return false;
+        }
     }
 
     /**

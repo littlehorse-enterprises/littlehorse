@@ -395,14 +395,15 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
         Optional<TypeDefinitionModel> type = sourceWithoutPath().getSourceType(manager, wfSpec, threadSpecName);
         if (type.isEmpty()) return false;
         if (type.get().isMasked()) return true;
-        if (lhPath == null) return false;
+        if (rhsSourceType == SourceCase.LITERAL_VALUE && rhsLiteralValue.containsMaskedFields()) return true;
+        if (lhPath == null) return type.get().containsMaskedType(manager);
 
         for (Selector selector : lhPath.getPath()) {
             type = type.get().getNestedType(new LHPathModel(List.of(selector)), manager);
             if (type.isEmpty()) return false;
             if (type.get().isMasked()) return true;
         }
-        return false;
+        return type.get().containsMaskedType(manager);
     }
 
     public void validateFormPlaceholderPaths(WfSpecModel wfSpec, String threadSpecName)

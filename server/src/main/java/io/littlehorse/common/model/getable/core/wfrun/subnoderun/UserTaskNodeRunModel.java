@@ -4,6 +4,7 @@ import com.google.protobuf.Message;
 import io.littlehorse.common.LHConstants;
 import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.exceptions.LHVarSubError;
+import io.littlehorse.common.exceptions.validation.InvalidExpressionException;
 import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.CoreObjectId;
 import io.littlehorse.common.model.getable.core.noderun.NodeFailureException;
@@ -177,11 +178,16 @@ public class UserTaskNodeRunModel extends SubNodeRun<UserTaskNodeRun> {
             try {
                 ThreadRunModel thread = getNodeRun().getThreadRun();
                 VariableAssignmentModel assignment = entry.getValue();
-                VariableValueModel value = usesMaskedDynamicTaskOutput(assignment, thread)
-                        ? new VariableValueModel(LHConstants.STRING_MASK)
-                        : thread.assignVariable(assignment);
+                // Recheck stored WfSpecs too, including ones registered before masking validation changed.
+                boolean masked = assignment.readsMaskedValue(
+                                processorContext.metadataManager(),
+                                thread.getThreadSpec().getWfSpec(),
+                                thread.getThreadSpec().getName())
+                        || usesMaskedDynamicTaskOutput(assignment, thread);
+                VariableValueModel value =
+                        masked ? new VariableValueModel(LHConstants.STRING_MASK) : thread.assignVariable(assignment);
                 values.put(entry.getKey(), value);
-            } catch (LHVarSubError exn) {
+            } catch (LHVarSubError | InvalidExpressionException exn) {
                 throw new NodeFailureException(new FailureModel(
                         "Failed evaluating placeholder %s: %s".formatted(entry.getKey(), exn.getMessage()),
                         LHConstants.VAR_SUB_ERROR));
@@ -205,7 +211,9 @@ public class UserTaskNodeRunModel extends SubNodeRun<UserTaskNodeRun> {
                 throw new LHVarSubError(null, "TaskRun for node " + nodeName + " not found");
             }
             // Mask the entire placeholder, including formats and expressions, without changing operand types.
-            if (taskRun.getLatestAttempt().isMaskedValue()) return true;
+            var attempt = taskRun.getLatestAttempt();
+            if (attempt.isMaskedValue()
+                    || (attempt.getOutput() != null && attempt.getOutput().containsMaskedFields())) return true;
         }
         return false;
     }
