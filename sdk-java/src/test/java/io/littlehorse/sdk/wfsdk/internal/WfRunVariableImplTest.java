@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.google.gson.annotations.SerializedName;
 import io.littlehorse.sdk.common.config.LHConfig;
 import io.littlehorse.sdk.common.exception.LHWfSpecBuilderException;
 import io.littlehorse.sdk.common.proto.Edge;
@@ -467,7 +468,7 @@ public class WfRunVariableImplTest {
     }
 
     @Test
-    void shouldSendStructBuilderEnumFieldAsStrLiteral() {
+    void shouldSendStructBuilderEnumFieldAsEnumLiteral() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
@@ -491,8 +492,8 @@ public class WfRunVariableImplTest {
                 .getFieldsOrThrow("direction")
                 .getSimpleValue()
                 .getLiteralValue();
-        assertThat(field.getValueCase()).isEqualTo(VariableValue.ValueCase.STR);
-        assertThat(field.getStr()).isEqualTo("EAST");
+        assertThat(field.getValueCase()).isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(field.getEnum().getName()).isEqualTo("EAST");
     }
 
     @Test
@@ -651,7 +652,7 @@ public class WfRunVariableImplTest {
     }
 
     @Test
-    void shouldAssignEnumMemberAsStrLiteral() {
+    void shouldAssignEnumMemberAsEnumLiteral() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
@@ -669,7 +670,10 @@ public class WfRunVariableImplTest {
                         .orElseThrow();
 
         assertThat(mutation.getOperation()).isEqualTo(VariableMutationType.ASSIGN);
-        assertThat(mutation.getRhsAssignment().getLiteralValue().getStr()).isEqualTo("EAST");
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getValueCase())
+                .isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getEnum().getName())
+                .isEqualTo("EAST");
     }
 
     @Test
@@ -694,26 +698,43 @@ public class WfRunVariableImplTest {
         assertThat(mutation.getRhsAssignment().getLiteralValue().getStr()).isEqualTo("NORTH");
     }
 
+    enum SerializedNameDirection {
+        @SerializedName("east")
+        EAST
+    }
+
     @Test
-    void shouldKeepLegacyLiteralWhenAssigningEnumMemberToNonEnumVariable() {
+    void shouldUseEnumNameInsteadOfSerializedNameForEnumLiterals() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    thread.declareStr("direction-name").assign(Direction.EAST);
+                    var dir = thread.declareInlineEnum("direction", SerializedNameDirection.class);
+                    dir.assign(SerializedNameDirection.EAST);
+                    thread.execute("enum-task", SerializedNameDirection.EAST);
                 },
                 new LHConfig());
 
         PutWfSpecRequest pwf = wf.compileWorkflow();
-        VariableMutation mutation =
-                pwf.getThreadSpecsOrThrow(pwf.getEntrypointThreadName()).getNodesMap().values().stream()
-                        .flatMap(node -> node.getOutgoingEdgesList().stream())
-                        .flatMap(edge -> edge.getVariableMutationsList().stream())
-                        .filter(candidate -> candidate.getLhsName().equals("direction-name"))
-                        .findFirst()
-                        .orElseThrow();
+        var threadSpec = pwf.getThreadSpecsOrThrow(pwf.getEntrypointThreadName());
+        VariableMutation mutation = threadSpec.getNodesMap().values().stream()
+                .flatMap(node -> node.getOutgoingEdgesList().stream())
+                .flatMap(edge -> edge.getVariableMutationsList().stream())
+                .filter(candidate -> candidate.getLhsName().equals("direction"))
+                .findFirst()
+                .orElseThrow();
 
-        assertThat(mutation.getRhsAssignment().getLiteralValue().getValueCase()).isEqualTo(VariableValue.ValueCase.STR);
-        assertThat(mutation.getRhsAssignment().getLiteralValue().getStr()).isEqualTo("EAST");
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getValueCase())
+                .isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getEnum().getName())
+                .isEqualTo("EAST");
+
+        VariableValue taskArg = threadSpec
+                .getNodesOrThrow("1-enum-task-TASK")
+                .getTask()
+                .getVariables(0)
+                .getLiteralValue();
+        assertThat(taskArg.getValueCase()).isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(taskArg.getEnum().getName()).isEqualTo("EAST");
     }
 
     @Test

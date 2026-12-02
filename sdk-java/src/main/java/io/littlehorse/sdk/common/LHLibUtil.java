@@ -176,6 +176,13 @@ public class LHLibUtil {
                 .build();
     }
 
+    public static io.littlehorse.sdk.common.proto.Enum fromEnum(Enum<?> value) {
+        if (value == null) return null;
+        return io.littlehorse.sdk.common.proto.Enum.newBuilder()
+                .setName(value.name())
+                .build();
+    }
+
     public static <T extends GeneratedMessage> T loadProto(byte[] data, Class<T> cls) throws LHSerdeException {
         try {
             return cls.cast(cls.getMethod("parseFrom", byte[].class).invoke(null, data));
@@ -1089,6 +1096,8 @@ public class LHLibUtil {
             out.setUtcTimestamp(fromInstant(inst));
         } else if (o instanceof Date) {
             out.setUtcTimestamp(fromDate((Date) o));
+        } else if (o instanceof Enum<?>) {
+            out.setEnum(fromEnum((Enum<?>) o));
         } else {
             // At this point, all we can do is try to make it a JSON type.
             JsonResult jsonResult = LHLibUtil.serializeToJson(o);

@@ -503,7 +503,7 @@ public class ConditionalTest {
     class EnumComparisons {
 
         @Test
-        public void shouldSendEnumMemberAsStrLiteralInComparison() {
+        public void shouldSendEnumMemberAsEnumLiteralInComparison() {
             Workflow wf = Workflow.newWorkflow(
                     "my-workflow",
                     thread -> {
@@ -524,12 +524,18 @@ public class ConditionalTest {
                                     .getExpression()
                                     .getRhs()
                                     .getLiteralValue()
-                                    .getStr())
-                    .containsExactly("direction", Comparator.EQUALS, "EAST");
+                                    .getValueCase(),
+                            (edge) -> edge.getCondition()
+                                    .getExpression()
+                                    .getRhs()
+                                    .getLiteralValue()
+                                    .getEnum()
+                                    .getName())
+                    .containsExactly("direction", Comparator.EQUALS, VariableValue.ValueCase.ENUM, "EAST");
         }
 
         @Test
-        public void shouldSendEnumMemberAsStrLiteralInOrderingComparison() {
+        public void shouldSendEnumMemberAsEnumLiteralInOrderingComparison() {
             Workflow wf = Workflow.newWorkflow(
                     "my-workflow",
                     thread -> {
@@ -550,12 +556,18 @@ public class ConditionalTest {
                                     .getExpression()
                                     .getRhs()
                                     .getLiteralValue()
-                                    .getStr())
-                    .containsExactly("direction", Comparator.LESS_THAN, "SOUTH");
+                                    .getValueCase(),
+                            (edge) -> edge.getCondition()
+                                    .getExpression()
+                                    .getRhs()
+                                    .getLiteralValue()
+                                    .getEnum()
+                                    .getName())
+                    .containsExactly("direction", Comparator.LESS_THAN, VariableValue.ValueCase.ENUM, "SOUTH");
         }
 
         @Test
-        public void shouldSendEnumMemberOnLeftHandSideOfConditionAsStrLiteral() {
+        public void shouldSendEnumMemberOnLeftHandSideOfConditionAsEnumLiteral() {
             Workflow wf = Workflow.newWorkflow(
                     "my-workflow",
                     thread -> {
@@ -575,11 +587,17 @@ public class ConditionalTest {
                                     .getExpression()
                                     .getLhs()
                                     .getLiteralValue()
-                                    .getStr(),
+                                    .getValueCase(),
+                            (edge) -> edge.getCondition()
+                                    .getExpression()
+                                    .getLhs()
+                                    .getLiteralValue()
+                                    .getEnum()
+                                    .getName(),
                             (edge) -> edge.getCondition().getExpression().getComparator(),
                             (edge) ->
                                     edge.getCondition().getExpression().getRhs().getVariableName())
-                    .containsExactly("NORTH", Comparator.EQUALS, "direction");
+                    .containsExactly(VariableValue.ValueCase.ENUM, "NORTH", Comparator.EQUALS, "direction");
         }
 
         @Test
@@ -589,32 +607,6 @@ public class ConditionalTest {
                     thread -> {
                         WfRunVariable direction = thread.declareInlineEnum("direction", Direction.class);
                         thread.doIf(direction.isEqualTo("NORTH"), branch -> branch.execute("matched"));
-                    },
-                    new LHConfig());
-
-            ThreadSpec thread = wf.compileWorkflow().getThreadSpecsOrThrow("entrypoint");
-            Node nopNode = thread.getNodesOrThrow("1-nop-NOP");
-
-            assertThat(nopNode.getOutgoingEdges(0))
-                    .extracting(
-                            (edge) ->
-                                    edge.getCondition().getExpression().getLhs().getVariableName(),
-                            (edge) -> edge.getCondition().getExpression().getComparator(),
-                            (edge) -> edge.getCondition()
-                                    .getExpression()
-                                    .getRhs()
-                                    .getLiteralValue()
-                                    .getStr())
-                    .containsExactly("direction", Comparator.EQUALS, "NORTH");
-        }
-
-        @Test
-        public void shouldKeepLegacyLiteralWhenComparingNonEnumVariableWithEnumMember() {
-            Workflow wf = Workflow.newWorkflow(
-                    "my-workflow",
-                    thread -> {
-                        WfRunVariable direction = thread.declareJsonObj("direction");
-                        thread.doIf(direction.isEqualTo(Direction.NORTH), branch -> branch.execute("matched"));
                     },
                     new LHConfig());
 

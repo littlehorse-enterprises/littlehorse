@@ -308,14 +308,14 @@ public class ScheduledTaskExecutorTest {
     }
 
     @Test
-    void shouldKeepLegacySerializationForUnannotatedEnumReturn() throws Exception {
+    void shouldSerializeUnannotatedEnumReturnAsEnum() throws Exception {
         ScheduledTaskExecutor executor = new ScheduledTaskExecutor(null, null, LHTypeAdapterRegistry.empty(), null);
         Method method = ReturnTasks.class.getMethod("legacyEnumReturn");
 
         VariableValue out = executor.serializeResult(new ReturnTasks().legacyEnumReturn(), method);
 
-        assertThat(out.getValueCase()).isEqualTo(VariableValue.ValueCase.STR);
-        assertThat(out.getStr()).isEqualTo("SOUTH");
+        assertThat(out.getValueCase()).isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(out.getEnum().getName()).isEqualTo("SOUTH");
     }
 
     @Test
