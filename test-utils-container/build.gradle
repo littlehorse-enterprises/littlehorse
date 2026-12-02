@@ -14,6 +14,12 @@ dependencies {
     api "org.testcontainers:kafka:${testcontainersVersion}"
     api "org.testcontainers:testcontainers:${testcontainersVersion}"
 
+    constraints {
+        api("org.apache.commons:commons-compress:${commonsCompressVersion}") {
+            because 'testcontainers 1.21.1 brings commons-compress 1.24.0, which has known CVEs'
+        }
+    }
+
     testImplementation project(':sdk-java')
     testImplementation(platform("org.junit:junit-bom:${junitVersion}"))
     testImplementation('org.junit.jupiter:junit-jupiter')
