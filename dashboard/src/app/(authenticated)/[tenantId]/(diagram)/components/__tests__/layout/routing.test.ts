@@ -1,4 +1,4 @@
-import { Edge as EdgeProto } from 'littlehorse-client/proto'
+import { Edge as EdgeProto, VariableAssignment } from 'littlehorse-client/proto'
 import { Edge, Position } from 'reactflow'
 import { planRoutes, pathReachesTarget, snapRoute, unsharedPaths } from '../../EdgeTypes/elkRoute'
 import { DiagramEdgeData } from '../../EdgeTypes/extractEdges'
@@ -21,7 +21,6 @@ const sceneEdge = (id: string): SceneEdge => ({
   source: id,
   target: 'sink',
   targetHandle: 'target-0',
-  isCycleEdge: false,
   hasLabel: true,
   missingSourceHandle: false,
   missingTargetHandle: false,
@@ -133,9 +132,13 @@ test('snapping only extends the endpoint on the side its handle faces', () => {
 })
 
 test('parallel conditional branches get separate horizontal label runs and one arrow', async () => {
+  const condition = {
+    oneofKind: 'condition' as const,
+    condition: VariableAssignment.create({ source: { oneofKind: 'variableName', variableName: 'approved' } }),
+  }
   const edges = [edge('a', 'source'), edge('b', 'source'), edge('c', 'source')].map(e => ({
     ...e,
-    data: { ...EdgeProto.create(), isElseEdge: true },
+    data: { ...EdgeProto.create(), edgeCondition: condition },
   }))
   const { routes } = await layoutDiagram(
     ['source', 'sink'].map(id => ({ id, type: 'nop', data: {}, position: { x: 0, y: 0 } })),
@@ -145,4 +148,23 @@ test('parallel conditional branches get separate horizontal label runs and one a
   expect(
     [...routes.values()].flatMap(route => route.paths.filter(path => pathReachesTarget(path, route.points)))
   ).toHaveLength(1)
+})
+
+test('only the expected loop return is exempt from the forward direction check', () => {
+  const scene = {
+    nodes: [
+      { id: 'header', type: 'nop', rect: { x: 100, y: 0, w: 20, h: 20 } },
+      { id: 'body', type: 'nop', rect: { x: 0, y: 0, w: 20, h: 20 } },
+      { id: 'check', type: 'nop', rect: { x: 200, y: 0, w: 20, h: 20 } },
+    ],
+    edges: [
+      { ...sceneEdge('body-entry'), source: 'header', target: 'body' },
+      { ...sceneEdge('body-exit'), source: 'body', target: 'check' },
+      { ...sceneEdge('return'), source: 'check', target: 'header' },
+    ],
+  }
+  const { defects } = checkScene(scene, new Set(['return']))
+  expect(defects.filter(defect => defect.type === 'forward-edge-goes-backwards')).toEqual([
+    { type: 'forward-edge-goes-backwards', detail: 'body-entry' },
+  ])
 })

@@ -1,3 +1,4 @@
+import type { NodeRun } from 'littlehorse-client/proto'
 import { getComparatorSymbol } from '@/app/utils/comparatorUtils'
 import { getVariable, VariableDisplayContext } from '@/app/utils/variables'
 import { Comparator, Edge as EdgeProto, VariableAssignment } from 'littlehorse-client/proto'
@@ -88,7 +89,17 @@ export const parseEdgeCondition = (
 export const isNopConditionalBranch = (outgoingEdges: Pick<EdgeProto, 'edgeCondition'>[]): boolean =>
   outgoingEdges.length > 1 && outgoingEdges.some(edge => edge.edgeCondition?.oneofKind !== undefined)
 
-export const isBranchEdgeReached = (
-  targetNodeName: string,
-  threadNodeRuns: { nodeName?: string }[] | undefined
-): boolean => threadNodeRuns === undefined || threadNodeRuns.some(nodeRun => nodeRun.nodeName === targetNodeName)
+export const getNodeRunTransitions = (nodeRuns?: Pick<NodeRun, 'id' | 'nodeName'>[]) => {
+  if (!nodeRuns) return undefined
+  const visits = new Map(nodeRuns.flatMap(run => (run.id ? [[run.id.position, run.nodeName] as const] : [])))
+  const transitions = new Map<string, Set<string>>()
+  // The server scans storage keys lexicographically. Match numeric positions across pages.
+  for (const [position, source] of visits) {
+    const target = visits.get(position + 1)
+    if (target === undefined) continue
+    const targets = transitions.get(source) ?? new Set<string>()
+    targets.add(target)
+    transitions.set(source, targets)
+  }
+  return transitions
+}
