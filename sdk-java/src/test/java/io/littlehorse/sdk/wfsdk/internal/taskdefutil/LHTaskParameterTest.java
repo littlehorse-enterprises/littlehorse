@@ -436,4 +436,31 @@ public class LHTaskParameterTest {
                 .isInstanceOf(TaskSchemaMismatchError.class)
                 .hasMessageContaining("@LHType(isInlineEnum = true) requires a Java enum");
     }
+
+    @Test
+    public void shouldFailWhenInlineEnumParameterHasRegisteredTypeAdapter() {
+        Method taskMethod = TestReflection.getTaskMethodByName(ParameterTestTasks.class, "test-native-enum");
+        Parameter parameter = taskMethod.getParameters()[0];
+        LHTypeAdapterRegistry typeAdapterRegistry =
+                LHTypeAdapterRegistry.from(Map.of(Direction.class, new LHStringAdapter<Direction>() {
+                    @Override
+                    public String toString(Direction src) {
+                        return src.name();
+                    }
+
+                    @Override
+                    public Direction fromString(String src) {
+                        return Direction.valueOf(src);
+                    }
+
+                    @Override
+                    public Class<Direction> getTypeClass() {
+                        return Direction.class;
+                    }
+                }));
+
+        assertThatThrownBy(() -> new LHTaskParameter(parameter, typeAdapterRegistry, Map.of()))
+                .isInstanceOf(TaskSchemaMismatchError.class)
+                .hasMessageContaining("@LHType(isInlineEnum = true) conflicts with resolved type");
+    }
 }

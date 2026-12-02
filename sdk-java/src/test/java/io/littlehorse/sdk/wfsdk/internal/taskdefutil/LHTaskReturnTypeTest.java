@@ -457,4 +457,30 @@ public class LHTaskReturnTypeTest {
                 .isInstanceOf(TaskSchemaMismatchError.class)
                 .hasMessageContaining("@LHType(isInlineStruct = true) requires an unannotated POJO");
     }
+
+    @Test
+    void shouldFailWhenInlineEnumReturnTypeHasRegisteredTypeAdapter() {
+        Method taskMethod = TestReflection.getTaskMethodByName(ReturnTypeTestTasks.class, "test-native-enum");
+        LHTypeAdapterRegistry typeAdapterRegistry =
+                LHTypeAdapterRegistry.from(Map.of(Direction.class, new LHStringAdapter<Direction>() {
+                    @Override
+                    public String toString(Direction src) {
+                        return src.name();
+                    }
+
+                    @Override
+                    public Direction fromString(String src) {
+                        return Direction.valueOf(src);
+                    }
+
+                    @Override
+                    public Class<Direction> getTypeClass() {
+                        return Direction.class;
+                    }
+                }));
+
+        assertThatThrownBy(() -> new LHTaskReturnType(taskMethod, typeAdapterRegistry, Map.of()))
+                .isInstanceOf(TaskSchemaMismatchError.class)
+                .hasMessageContaining("@LHType(isInlineEnum = true) conflicts with resolved type");
+    }
 }
