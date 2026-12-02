@@ -3,8 +3,7 @@ import { Position } from 'reactflow'
 import { nodeDimensions } from '../nodeDimensions'
 import { extractEdges } from '../EdgeTypes/extractEdges'
 import { edgeLabelSize } from '../EdgeTypes/edgeLabel'
-import { extractNodes, getCycleNodes } from '../NodeTypes/extractNodes'
-import { nopSourceHandlePlacements } from '../NodeTypes/nopHandleLayout'
+import { extractNodes } from '../NodeTypes/extractNodes'
 import { layoutDiagram } from '../graphLayout'
 import { snapEdgeRoute } from '../EdgeTypes/elkRoute'
 import { Polyline, Rect } from './geometry'
@@ -20,7 +19,6 @@ export interface SceneEdge {
   source: string
   target: string
   targetHandle: string
-  isCycleEdge: boolean
   hasLabel: boolean
   labelRect?: Rect
   polyline: Polyline
@@ -34,20 +32,13 @@ export interface Scene {
   edges: SceneEdge[]
 }
 
-export const rendersHandle = (
-  nodeType: string,
-  type: 'source' | 'target',
-  id: string,
-  outgoing: ThreadSpec['nodes'][string]['outgoingEdges']
-): boolean => {
+export const rendersHandle = (nodeType: string, type: 'source' | 'target', id: string): boolean => {
   if (type === 'target') return nodeType !== 'entrypoint' && id === 'target-0'
-  if (nodeType === 'exit' && id === 'source-0') return false
-  return nopSourceHandlePlacements(outgoing).some(placement => placement.id === id)
+  return id === 'source-0'
 }
 
 export const buildScene = async (threadSpec: ThreadSpec): Promise<Scene> => {
   const spec = ThreadSpec.clone(threadSpec)
-  getCycleNodes(spec)
   const rfNodes = extractNodes(spec)
   const rfEdges = extractEdges(spec)
   const { graph, routes } = await layoutDiagram(rfNodes, rfEdges)
@@ -64,12 +55,11 @@ export const buildScene = async (threadSpec: ThreadSpec): Promise<Scene> => {
     if (!planned) throw new Error(`ELK did not route edge ${edge.id}`)
     const source = byId.get(edge.source)!.rect
     const target = byId.get(edge.target)!.rect
-    const loop = edge.sourceHandle === 'source-loop'
     const route = snapEdgeRoute(
       planned,
-      { x: source.x + source.w * (loop ? 0.5 : 1), y: source.y + source.h * (loop ? 1 : 0.5) },
+      { x: source.x + source.w, y: source.y + source.h / 2 },
       { x: target.x, y: target.y + target.h / 2 },
-      loop ? Position.Bottom : Position.Right,
+      Position.Right,
       Position.Left
     )
     const size = edgeLabelSize(edge.data)
@@ -82,23 +72,12 @@ export const buildScene = async (threadSpec: ThreadSpec): Promise<Scene> => {
       source: edge.source,
       target: edge.target,
       targetHandle: edge.targetHandle ?? 'target-0',
-      isCycleEdge: edge.source.startsWith('cycle-') || edge.target.startsWith('cycle-'),
       hasLabel: size !== undefined,
       labelRect,
       polyline: route.points,
       paths: route.paths,
-      missingSourceHandle: !rendersHandle(
-        byId.get(edge.source)!.type,
-        'source',
-        edge.sourceHandle!,
-        spec.nodes[edge.source].outgoingEdges
-      ),
-      missingTargetHandle: !rendersHandle(
-        byId.get(edge.target)!.type,
-        'target',
-        edge.targetHandle!,
-        spec.nodes[edge.target].outgoingEdges
-      ),
+      missingSourceHandle: !rendersHandle(byId.get(edge.source)!.type, 'source', edge.sourceHandle!),
+      missingTargetHandle: !rendersHandle(byId.get(edge.target)!.type, 'target', edge.targetHandle!),
     }
   })
   return { nodes, edges }

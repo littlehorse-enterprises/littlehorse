@@ -1,7 +1,8 @@
 plugins {
     id 'application'
-    id "com.gradleup.shadow" version "9.1.0"
-    id 'java'
+    id 'java-library'
+    // Load ShadowJar for release-only fatJar tasks without changing assemble or Maven publications.
+    id "com.gradleup.shadow" version "9.1.0" apply false
     id 'maven-publish'
     id 'signing'
     id 'com.diffplug.spotless'
@@ -137,7 +138,7 @@ dependencies {
     implementation "com.google.guava:guava:${guavaVersion}"
 
     // gRPC and Protobuf now included in lh-sdk
-    implementation project(':sdk-java')
+    api project(':sdk-java')
 
     // Prometheus
     implementation "io.micrometer:micrometer-registry-prometheus:${micrometerVersion}"
@@ -166,6 +167,25 @@ application {
     mainClass = 'io.littlehorse.App'
     executableDir = 'server'
     applicationDefaultJvmArgs = defaultJvmArgs
+}
+
+tasks.register('fatJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveBaseName = 'littlehorse-server'
+    archiveClassifier = 'all'
+    from sourceSets.main.output
+    configurations = [project.configurations.runtimeClasspath]
+    exclude 'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+            'module-info.class', 'META-INF/versions/**/module-info.class'
+    filesMatching('META-INF/services/**') {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    mergeServiceFiles()
+    manifest {
+        attributes(
+                'Main-Class': application.mainClass.get(),
+                'JVM-Args': defaultJvmArgs.join(' ')
+        )
+    }
 }
 
 // Enable optional EXTRA_CLASSPATH support in generated start scripts (Unix & Windows)
@@ -269,16 +289,6 @@ task testJar(type: Jar) {
         configurations.testRuntimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
     }
     duplicatesStrategy(DuplicatesStrategy.INCLUDE)
-}
-
-shadowJar {
-    mergeServiceFiles()
-    manifest {
-        attributes(
-            'Main-Class': 'io.littlehorse.App',
-            'JVM-Args': defaultJvmArgs.join(' ')
-        )
-    }
 }
 
 task staticVersion {
