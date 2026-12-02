@@ -126,6 +126,7 @@ dependencies {
     // Stuff for Kafka
     implementation "org.apache.kafka:kafka-clients:${kafkaVersion}"
     implementation "org.apache.kafka:kafka-streams:${kafkaVersion}"
+    implementation platform("com.fasterxml.jackson:jackson-bom:${jacksonVersion}")
     testImplementation "org.apache.kafka:kafka-streams-test-utils:${kafkaVersion}"
 
     // Auth

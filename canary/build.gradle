@@ -30,6 +30,7 @@ dependencies {
 
     // Kafka
     implementation "org.apache.kafka:kafka-streams:${kafkaVersion}"
+    implementation platform("com.fasterxml.jackson:jackson-bom:${jacksonVersion}")
     testImplementation "org.apache.kafka:kafka-streams-test-utils:${kafkaVersion}"
 
     // Web API
