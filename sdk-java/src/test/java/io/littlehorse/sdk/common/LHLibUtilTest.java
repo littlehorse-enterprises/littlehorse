@@ -597,16 +597,19 @@ public class LHLibUtilTest {
     }
 
     @Test
-    void writesAndReadsAllNewInlineRecordComponents() {
+    void writesLegacyEmptyInlineRecord() {
         CustomerRecord customer = new CustomerRecord(new AddressRecord("Miami", 33101));
         VariableValue wire = LHLibUtil.objToVarVal(customer);
         var address = wire.getStruct().getStruct().getFieldsOrThrow("address").getValue();
-        assertThat(address.getStruct().getStruct().getFieldsMap()).containsOnlyKeys("city", "zip");
-        assertThat(LHLibUtil.varValToObj(wire, CustomerRecord.class)).isEqualTo(customer);
+        assertThat(address.getStruct().getStruct().getFieldsMap()).isEmpty();
     }
 
     @Test
-    void readsLegacyInlineRecordWithRenamedBeanGetter() {
+    void writesAndReadsInlineRecordWithRenamedBeanGetter() {
+        var value = new AddressWithGetter("Miami", 33101);
+        assertThat(LHLibUtil.objToVarValAsStruct(
+                        value, AddressWithGetter.class, LHTypeAdapterRegistry.empty(), Map.of()))
+                .isEqualTo(inlineRecordWithString("town", "Miami"));
         assertThat(LHLibUtil.varValToObj(inlineRecordWithString("town", "Miami"), AddressWithGetter.class))
                 .isEqualTo(new AddressWithGetter("Miami", 0));
     }

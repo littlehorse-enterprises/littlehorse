@@ -35,6 +35,13 @@ class LHStructOneOfTest {
     @LHStructDef("purchase")
     public record Purchase(String id, PaymentMethod method) {}
 
+    public record InlineFields(String id, @LHStructOneOf(group = "method") String card) {}
+
+    public record InlineHelper(String id, Method method) {}
+
+    @LHStructDef("embedded-choices")
+    public record EmbeddedChoices(InlineFields fields, InlineHelper helper) {}
+
     @LHStructDef("collision")
     public record Collision(String card, Method method) {}
 
@@ -191,6 +198,20 @@ class LHStructOneOfTest {
         assertThat(LHLibUtil.varValToObj(helper, Helper.class))
                 .isEqualTo(new Helper("order", new Method("token", null)));
         assertThat(LHLibUtil.varValToObj(fields, Fields.class)).isEqualTo(new Fields("order", "token", null));
+    }
+
+    @Test
+    void inlineRecordsWithOneofDeclarationsUseRecordComponents() {
+        var schema = new LHStructDefType(EmbeddedChoices.class).getInlineStructDef();
+        for (String field : new String[] {"fields", "helper"}) {
+            var nested = schema.getFieldsOrThrow(field).getFieldType().getInlineStructDef();
+            assertThat(nested.containsFields("id")).isTrue();
+            assertThat(nested.getFieldsOrThrow("card").getOneofGroup()).isEqualTo("method");
+        }
+        var value =
+                new EmbeddedChoices(new InlineFields("one", null), new InlineHelper("two", new Method("card", null)));
+        assertThat(LHLibUtil.varValToObj(LHLibUtil.objToVarVal(value), EmbeddedChoices.class))
+                .isEqualTo(value);
     }
 
     @Test

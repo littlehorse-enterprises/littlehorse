@@ -4,8 +4,10 @@ import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.proto.InlineStructDef;
 import io.littlehorse.sdk.common.proto.TypeDefinition;
 import io.littlehorse.sdk.common.proto.TypeDefinition.DefinedTypeCase;
+import io.littlehorse.sdk.worker.LHStructOneOf;
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,11 +37,13 @@ public final class LHInlineStructDefType extends LHClassType {
     public List<LHStructProperty> getStructProperties() throws IntrospectionException {
         if (structProperties == null) {
             if (clazz.isRecord()) {
-                structProperties = java.util.Arrays.stream(clazz.getRecordComponents())
-                        .map(component -> new LHStructProperty(component, this))
-                        .filter(property -> !property.isIgnored())
-                        .toList();
-                return structProperties;
+                List<LHStructProperty> components = getRecordComponentProperties();
+                // Ordinary inline records have always registered and written their JavaBean properties.
+                if (clazz.isAnnotationPresent(LHStructOneOf.class)
+                        || components.stream().anyMatch(p -> p.isOneofHelper() || p.getOneofGroup() != null)) {
+                    structProperties = components;
+                    return structProperties;
+                }
             }
             structProperties = getBeanProperties();
         }
@@ -47,20 +51,20 @@ public final class LHInlineStructDefType extends LHClassType {
     }
 
     public List<LHStructProperty> getRecordReadProperties(Set<String> wireFields) throws IntrospectionException {
-        List<LHStructProperty> components = getStructProperties();
-        if (components.stream().allMatch(property -> wireFields.contains(property.getFieldName()))) {
-            return components;
+        List<LHStructProperty> properties = getStructProperties();
+        if (properties.stream().anyMatch(p -> p.isOneofHelper() || p.getOneofGroup() != null)) {
+            return properties;
         }
-        if (components.stream().anyMatch(property -> property.isOneofHelper() || property.getOneofGroup() != null)) {
-            return components;
-        }
+        Set<String> beanNames =
+                properties.stream().map(LHStructProperty::getFieldName).collect(Collectors.toSet());
+        return beanNames.equals(wireFields) ? properties : getRecordComponentProperties();
+    }
 
-        // Earlier SDKs wrote inline records using JavaBean getters. Only use that mapping
-        // when the payload has exactly the fields the old writer would have emitted.
-        List<LHStructProperty> legacy = getBeanProperties();
-        Set<String> legacyNames =
-                legacy.stream().map(LHStructProperty::getFieldName).collect(Collectors.toSet());
-        return legacyNames.equals(wireFields) ? legacy : components;
+    private List<LHStructProperty> getRecordComponentProperties() {
+        return Arrays.stream(clazz.getRecordComponents())
+                .map(component -> new LHStructProperty(component, this))
+                .filter(property -> !property.isIgnored())
+                .toList();
     }
 
     private List<LHStructProperty> getBeanProperties() throws IntrospectionException {
