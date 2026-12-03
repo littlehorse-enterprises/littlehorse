@@ -305,6 +305,35 @@ class LHStructOneOfTest {
                 .hasMessageContaining("public getter");
     }
 
+    @LHStructOneOf
+    public interface Contact {
+        String getEmail();
+    }
+
+    public record Email(String email) implements Contact {
+        public String getEmail() {
+            return email;
+        }
+    }
+
+    @LHStructDef("interface-contact")
+    public record Customer(Contact contact) {}
+
+    @Test
+    void rejectsInterfaceHelperDuringSchemaGeneration() {
+        assertThatThrownBy(() -> new LHStructDefType(Customer.class).toPutStructDefRequest())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Customer.contact")
+                .hasMessageContaining("inline Struct");
+    }
+
+    @Test
+    void rejectsInterfaceHelperDuringDirectSerialization() {
+        assertThatThrownBy(() -> LHLibUtil.objToVarVal(new Customer(new Email("user@example.com"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Customer.contact");
+    }
+
     @Test
     void rejectsEnumHelperDuringSchemaGeneration() {
         assertThatThrownBy(() -> new LHStructDefType(Purchase.class).toPutStructDefRequest())

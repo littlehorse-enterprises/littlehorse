@@ -615,6 +615,40 @@ public class LHLibUtilTest {
     }
 
     @Test
+    void readsLegacyBeanFieldsWithUnknownFields() {
+        var wire = inlineRecordWithString("town", "Miami").toBuilder();
+        wire.getStructBuilder().getStructBuilder().putFields("country", StructField.getDefaultInstance());
+        assertThat(LHLibUtil.varValToObj(wire.build(), AddressWithGetter.class))
+                .isEqualTo(new AddressWithGetter("Miami", 0));
+    }
+
+    @Test
+    void readsEmptyLegacyRecordWithOnlyUnknownFields() {
+        assertThat(LHLibUtil.varValToObj(inlineRecordWithString("country", "US"), AddressRecord.class))
+                .isEqualTo(new AddressRecord(null, 0));
+    }
+
+    @Test
+    void readsCompleteComponentRecordWithUnknownFields() {
+        var wire = inlineRecordWithString("city", "Miami").toBuilder();
+        wire.getStructBuilder()
+                .getStructBuilder()
+                .putFields(
+                        "zip",
+                        StructField.newBuilder()
+                                .setValue(VariableValue.newBuilder().setInt(33101))
+                                .build())
+                .putFields(
+                        "town",
+                        StructField.newBuilder()
+                                .setValue(VariableValue.newBuilder().setStr("old name"))
+                                .build())
+                .putFields("country", StructField.getDefaultInstance());
+        assertThat(LHLibUtil.varValToObj(wire.build(), AddressWithGetter.class))
+                .isEqualTo(new AddressWithGetter("Miami", 33101));
+    }
+
+    @Test
     void rejectsPartialInlineRecordThatMatchesNeitherFormat() {
         assertThatThrownBy(() -> LHLibUtil.varValToObj(inlineRecordWithString("city", "Miami"), AddressRecord.class))
                 .isInstanceOf(LHSerdeException.class)

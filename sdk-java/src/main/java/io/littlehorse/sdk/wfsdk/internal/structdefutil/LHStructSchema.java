@@ -84,7 +84,13 @@ public final class LHStructSchema {
                             helperType.getSimpleName(),
                             helperType.getSimpleName()));
                 }
-                InlineStructDef helper = definition(property.getPropertyType(registry));
+                LHClassType resolvedHelper = property.getPropertyType(registry);
+                if (!(resolvedHelper instanceof LHInlineStructDefType)) {
+                    throw new IllegalArgumentException(String.format(
+                            "Cannot flatten %s.%s: @LHStructOneOf helper %s must resolve to an inline Struct.",
+                            type.getName(), property.getPropertyName(), helperType.getName()));
+                }
+                InlineStructDef helper = definition(resolvedHelper);
                 boolean masked = property.isMasked();
                 helper.getFieldsMap().forEach((name, field) -> {
                     StructFieldDef.Builder flattened = field.toBuilder().setOneofGroup(property.getFieldName());

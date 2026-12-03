@@ -57,7 +57,20 @@ public final class LHInlineStructDefType extends LHClassType {
         }
         Set<String> beanNames =
                 properties.stream().map(LHStructProperty::getFieldName).collect(Collectors.toSet());
-        return beanNames.equals(wireFields) ? properties : getRecordComponentProperties();
+        if (beanNames.equals(wireFields)) return properties;
+
+        List<LHStructProperty> components = getRecordComponentProperties();
+        if (!wireFields.containsAll(beanNames)) return components;
+
+        // A complete component payload may include extra fields from a newer writer.
+        if (components.stream().allMatch(p -> wireFields.contains(p.getFieldName()))) return components;
+
+        // An empty legacy schema also matches every partial component payload. If a component
+        // is present, use the component reader so it can report the missing required field.
+        if (beanNames.isEmpty() && components.stream().anyMatch(p -> wireFields.contains(p.getFieldName()))) {
+            return components;
+        }
+        return properties;
     }
 
     private List<LHStructProperty> getRecordComponentProperties() {
