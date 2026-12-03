@@ -17,7 +17,7 @@ export const Versions: FC<{ wfSpecId?: WfSpecId }> = ({ wfSpecId }) => {
 
   return (
     <VersionSelector
-      path={`/wfSpec/${props[0]}`}
+      path={`/wfSpec/${props![0]}`}
       currentVersion={`${majorVersion}.${revision}`}
       versions={versions}
       loadVersions={loadVersions}
