@@ -286,6 +286,9 @@ lhctl whoami
 
 ## Building Locally
 
+For instructions on scanning JVM dependencies for known vulnerabilities, see
+[Running dependency security scans locally](dependencies/SECURITY.md).
+
 ### Building the Docker Images
 
 To build the `littlehorse-server` image for local development utilizing the local gradle cache, you can run:
