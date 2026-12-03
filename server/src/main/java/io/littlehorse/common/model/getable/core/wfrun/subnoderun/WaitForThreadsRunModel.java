@@ -228,7 +228,8 @@ public class WaitForThreadsRunModel extends SubNodeRun<WaitForThreadsRun> {
 
     private void propagateFailure(FailureModel failure, WaitForThreadModel failedChild) throws NodeFailureException {
         if (failure.isUserDefinedFailure()) {
-            throw new NodeFailureException(failure);
+            // Copy so this NodeRun's handler metadata doesn't overwrite the child's failure.
+            throw new NodeFailureException(failure.copyWithPrefix(""));
         } else {
             FailureModel toThrow = new FailureModel(
                     "Child thread %d failed with %s: %s"
@@ -245,7 +246,6 @@ public class WaitForThreadsRunModel extends SubNodeRun<WaitForThreadsRun> {
     private FailureModel getLastFailureFrom(WaitForThreadModel failedChild, WfRunModel wfRun) {
         int failedThreadNumber = failedChild.getThreadRunNumber();
 
-        // This gets
         if (failedChild.getFailureHandlerThreadRunId() != null) {
             // The per-child failure handler also failed, so its failure is the one to throw.
             failedThreadNumber = failedChild.getFailureHandlerThreadRunId();

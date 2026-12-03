@@ -57,6 +57,9 @@ public class WaitForThreadsTest {
     @LHWorkflow("wait-for-threads-per-child-handler-fails")
     private Workflow perChildHandlerFailsWorkflow;
 
+    @LHWorkflow("wait-for-threads-handler-rewaits-failed-child")
+    private Workflow handlerRewaitsFailedChildWorkflow;
+
     private static final ThreadFunc CHILD_WITH_FAILING_HANDLER = childThread -> {
         TaskNodeOutput work = childThread.execute("throw-original-exception");
         childThread.handleException(work, "original-exception", handler -> handler.fail("handler-exception", ""));
@@ -187,6 +190,38 @@ public class WaitForThreadsTest {
                 .prepareRun(perChildHandlerFailsWorkflow)
                 .waitForStatus(COMPLETED)
                 .start();
+    }
+
+    @Test
+    void shouldPropagateFailureWhenHandlerWaitsAgainOnFailedChild() {
+        workflowVerifier
+                .prepareRun(handlerRewaitsFailedChildWorkflow)
+                .waitForStatus(EXCEPTION)
+                .start();
+    }
+
+    @LHWorkflow("wait-for-threads-handler-rewaits-failed-child")
+    public Workflow buildHandlerRewaitsFailedChildWorkflow() {
+        return Workflow.newWorkflow(
+                "wait-for-threads-handler-rewaits-failed-child",
+                wf -> {
+                    SpawnedThread parent = wf.spawnThread(
+                            thread -> {
+                                SpawnedThread child = thread.spawnThread(
+                                        childThread -> childThread.fail("original-exception", "child"),
+                                        "child",
+                                        null);
+                                NodeOutput wait = thread.waitForThreads(SpawnedThreads.of(child));
+                                thread.handleException(
+                                        wait,
+                                        "original-exception",
+                                        handler -> handler.waitForThreads(SpawnedThreads.of(child)));
+                            },
+                            "parent",
+                            null);
+                    wf.waitForThreads(SpawnedThreads.of(parent));
+                },
+                new LHConfig());
     }
 
     @LHWorkflow("wait-for-threads-child-handler-fails")
