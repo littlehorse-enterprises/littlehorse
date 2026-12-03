@@ -113,7 +113,7 @@ dependencies {
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')
 
     // Test tools
-    testImplementation 'org.assertj:assertj-core:3.24.2'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
     testImplementation 'org.junit-pioneer:junit-pioneer:2.0.0'
     testImplementation "org.mockito:mockito-core:${mockitoVersion}"
     testImplementation "org.mockito:mockito-junit-jupiter:${mockitoVersion}"
@@ -133,7 +133,7 @@ dependencies {
     implementation "com.nimbusds:oauth2-oidc-sdk:${nimbusVersion}"
 
     // Utils
-    implementation 'org.apache.commons:commons-lang3:3.12.0'
+    implementation 'org.apache.commons:commons-lang3:3.18.0'
     implementation "commons-io:commons-io:${commonsioVersion}"
     implementation "com.google.guava:guava:${guavaVersion}"
 
