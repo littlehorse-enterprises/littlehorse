@@ -61,7 +61,7 @@ dependencies {
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')
 
     // Test utils
-    testImplementation 'org.assertj:assertj-core:3.11.1'
+    testImplementation "org.assertj:assertj-core:${assertjVersion}"
     testImplementation 'org.junit-pioneer:junit-pioneer:2.2.0'
     testImplementation "org.mockito:mockito-core:${mockitoVersion}"
     testImplementation "org.mockito:mockito-junit-jupiter:${mockitoVersion}"
