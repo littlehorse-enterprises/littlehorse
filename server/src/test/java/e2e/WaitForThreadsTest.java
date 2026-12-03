@@ -208,9 +208,7 @@ public class WaitForThreadsTest {
                     SpawnedThread parent = wf.spawnThread(
                             thread -> {
                                 SpawnedThread child = thread.spawnThread(
-                                        childThread -> childThread.fail("original-exception", "child"),
-                                        "child",
-                                        null);
+                                        childThread -> childThread.fail("original-exception", "child"), "child", null);
                                 NodeOutput wait = thread.waitForThreads(SpawnedThreads.of(child));
                                 thread.handleException(
                                         wait,
