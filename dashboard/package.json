@@ -44,6 +44,7 @@
     "date-fns": "^4.1.0",
     "elkjs": "^0.11.0",
     "littlehorse-client": "link:../sdk-js",
+    "lossless-json": "^4.3.3",
     "lucide-react": "^0.519.0",
     "next": "^16.4.1",
     "next-auth": "^4.24.15",
@@ -84,9 +85,10 @@
   },
   "pnpm": {
     "overrides": {
-      "systeminformation": "^5.31.6",
+      "systeminformation": "^5.33.16",
       "form-data": "^4.0.6",
       "postcss": "^8.5.10",
+      "postcss-selector-parser": "^6.1.5",
       "brace-expansion": "^1.1.21",
       "sharp": "^0.35.0",
       "source-map-js": "^1.2.2",
