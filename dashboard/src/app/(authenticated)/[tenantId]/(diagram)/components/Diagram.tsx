@@ -17,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useWhoAmI } from '@/contexts/WhoAmIContext'
 import { WorkflowDefinition } from '@/types'
-import { LHStatus, ThreadSpec, WfRun } from 'littlehorse-client/proto'
+import { LHStatus, ThreadSpec, Variable, WfRun } from 'littlehorse-client/proto'
 import { EyeIcon, EyeOffIcon, PlayCircleIcon, RotateCcwIcon, StopCircleIcon } from 'lucide-react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { FC, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -34,7 +34,7 @@ import ReactFlow, {
 import 'reactflow/dist/base.css'
 import { DiagramProvider, NodeInContext, ThreadType } from '../context'
 import edgeTypes from './EdgeTypes'
-import { isBranchEdgeReached } from './EdgeTypes/edgeConditionDisplay'
+import { getNodeRunTransitions } from './EdgeTypes/edgeConditionDisplay'
 import { extractEdges } from './EdgeTypes/extractEdges'
 import {
   extractExceptionHandlers,
@@ -45,7 +45,7 @@ import {
 } from './ExceptionHandlers/exceptionHandlers'
 import { getNodeRunsList, LayoutManager, NodeRunsResolver } from './LayoutManager'
 import nodeTypes from './NodeTypes'
-import { extractNodes, getCycleNodes, getNodeAfterEntrypoint } from './NodeTypes/extractNodes'
+import { extractNodes, getNodeAfterEntrypoint } from './NodeTypes/extractNodes'
 import { Sidebar } from './Sidebar'
 import { ThreadPanel } from './ThreadPanel'
 
@@ -55,6 +55,8 @@ type Props = {
   definitionId: string
   onThreadChange?: (thread: ThreadType) => void
   headerActions?: ReactNode
+  /** WfRun variables, used to tell ThreadRuns of the same ThreadSpec apart. */
+  variables?: Variable[]
 }
 const threadFromUrl = (
   wfRun: Props['wfRun'],
@@ -101,14 +103,13 @@ type HandlerState = {
   inspected?: string
 }
 
-export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, headerActions }) => {
+export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, headerActions, variables }) => {
   const { tenantId } = useWhoAmI()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const urlThreadRunNumber = searchParams.get('threadRunNumber')
   const threadRunNumber = urlThreadRunNumber ? parseInt(urlThreadRunNumber, 10) : null
   const threadName = searchParams.get('thread')
-
   const resolvedThread = useMemo(
     () => threadFromUrl(wfRun, spec, Number.isNaN(threadRunNumber) ? null : threadRunNumber, threadName),
     [wfRun, spec, threadRunNumber, threadName]
@@ -117,6 +118,15 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   const [thread, setThread] = useState<ThreadType>(resolvedThread)
 
   useEffect(() => {
+    // An archived selection is enriched asynchronously by getWfRun. Keep the
+    // selected thread while its data arrives instead of flashing the entrypoint.
+    if (
+      wfRun &&
+      threadRunNumber !== null &&
+      thread.number === threadRunNumber &&
+      !wfRun.threadRuns.some(run => run.number === threadRunNumber)
+    )
+      return
     setThread(resolvedThread)
   }, [resolvedThread])
 
@@ -124,9 +134,7 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
 
   const threadSpec = useMemo(() => {
     if (thread === undefined) return spec.threadSpecs[spec.entrypointThreadName]
-    const threadSpec = spec.threadSpecs[thread.name]
-    getCycleNodes(threadSpec)
-    return threadSpec
+    return spec.threadSpecs[thread.name]
   }, [spec, thread.name])
 
   const [edges, setEdges, onEdgesChange] = useEdgesState<RFEdge['data']>([])
@@ -143,7 +151,7 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     return findHandlerRuns(handlerGroups, threadNodeRuns, wfRun.threadRuns)
   }, [handlerGroups, threadNodeRuns, wfRun])
 
-  const resetKey = `${definitionId}|${wfRun?.id ? JSON.stringify(wfRun.id) : ''}|${thread.name}`
+  const resetKey = `${definitionId}|${wfRun?.id ? JSON.stringify(wfRun.id) : ''}|${thread.name}|${thread.number}`
 
   // WfSpec page: handlers stay hidden until the user asks for all of them or
   // selects a node that has some. WfRun page: only handlers that actually ran.
@@ -259,25 +267,29 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     [hiddenHandlerSources, wfRun, handlerRuns, getNodeRuns]
   )
 
+  const transitions = useMemo(() => getNodeRunTransitions(threadNodeRuns), [threadNodeRuns])
+
   const decorateEdge = useCallback(
     (edge: RFEdge): RFEdge => {
       if (!wfRun || !edge.data) return edge
+      const { isConditionalBranchEdge: isBranch, isExceptionEdge, isResumeEdge, handlerGroupId } = edge.data
+      if (isExceptionEdge || isResumeEdge) {
+        const run = handlerRuns.get(handlerGroupId!)?.run
+        const fade = isExceptionEdge ? !run : run?.status !== LHStatus.COMPLETED
+        return { ...edge, data: { ...edge.data, nodeOutputValues, fade } }
+      }
+      const parallel = threadSpec.nodes[edge.source]?.outgoingEdges.filter(e => e.sinkNodeName === edge.target)
+      const reached =
+        isBranch && transitions && parallel?.length === 1
+          ? (transitions.get(edge.source)?.has(edge.target) ?? false)
+          : undefined
       return {
         ...edge,
-        data: {
-          ...edge.data,
-          nodeOutputValues,
-          fade: edge.data.isConditionalBranchEdge
-            ? !isBranchEdgeReached(edge.target, threadNodeRuns)
-            : edge.data.isExceptionEdge
-              ? !handlerRuns.has(edge.data.handlerGroupId!)
-              : edge.data.isResumeEdge
-                ? handlerRuns.get(edge.data.handlerGroupId!)?.run.status !== LHStatus.COMPLETED
-                : undefined,
-        },
+        animated: isBranch ? reached === true : edge.animated,
+        data: { ...edge.data, nodeOutputValues, fade: reached === false },
       }
     },
-    [wfRun, nodeOutputValues, threadNodeRuns, handlerRuns]
+    [wfRun, nodeOutputValues, threadSpec, transitions, handlerRuns]
   )
 
   useLayoutEffect(() => {
@@ -392,9 +404,9 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
 
   return (
     <DiagramProvider value={{ thread, setThread, selectedNode: node, setSelectedNode: setNode, wfRun, toggleHandler }}>
-      <div className="mb-2 flex items-center justify-between gap-3">
+      <div className="mb-2 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <ThreadPanel spec={spec} wfRun={wfRun} />
+          <ThreadPanel spec={spec} wfRun={wfRun} variables={variables} />
         </div>
         {(headerActions || wfRun) && (
           <div className="flex shrink-0 items-center gap-2">
@@ -449,7 +461,6 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
             nodesConnectable={false}
             nodesDraggable={false}
             elementsSelectable
-            onlyRenderVisibleElements={true}
             minZoom={0.01}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}

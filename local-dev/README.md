@@ -286,6 +286,9 @@ lhctl whoami
 
 ## Building Locally
 
+For instructions on scanning JVM dependencies for known vulnerabilities, see
+[Running dependency security scans locally](dependencies/SECURITY.md).
+
 ### Building the Docker Images
 
 To build the `littlehorse-server` image for local development utilizing the local gradle cache, you can run:
@@ -364,3 +367,13 @@ Certain *types* of commits correlate to semantic versioning updates:
 - a commit with the footer `BREAKING CHANGE:` or a `!` after the type/scope
 
 You should reference the Conventional Commits v1.0.0 [website](https://www.conventionalcommits.org/en/v1.0.0/) for additional *types*, detailed specification rules, examples, and FAQs about the practice before making a pull request.
+
+### PR titles and descriptions on GitHub
+
+GitHub uses the PR title as the squash commit subject and the description as its body. Remove the template note and keep the description to **500 characters or fewer**, including Markdown and line breaks. If the title says enough, you can leave the description empty. Put detailed rationale, test output, and screenshots in PR comments.
+
+For example, a PR titled `fix(server): preserve retry state on restart` could have this description:
+
+> Persist the attempt count before scheduling the next retry so a server restart cannot reset the retry budget.
+
+The **PR metadata** check runs when you open the PR or edit its title or description.

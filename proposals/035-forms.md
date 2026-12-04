@@ -195,11 +195,6 @@ message SearchFormDefRequest {
   }
 }
 
-message DeleteFormDefRequest {
-  // Exact version; other versions are unaffected.
-  FormDefId id = 1;
-}
-
 message FormDefIdList {
   repeated FormDefId results = 1;
   optional bytes bookmark = 2;
@@ -208,8 +203,9 @@ message FormDefIdList {
 rpc PutFormDef(PutFormDefRequest) returns (FormDef) {}
 rpc GetFormDef(GetFormDefRequest) returns (FormDef) {}
 rpc SearchFormDef(SearchFormDefRequest) returns (FormDefIdList) {}
-rpc DeleteFormDef(DeleteFormDefRequest) returns (google.protobuf.Empty) {}
 ```
+
+The API does not support deleting FormDef versions.
 
 ## Compatibility
 
@@ -245,6 +241,14 @@ version, or the current latest if unpinned. Registration is rejected if:
 
 - The FormDef references a placeholder the node does not supply.
 - The node supplies a placeholder the FormDef does not reference.
+- A placeholder's resolved type is masked, such as a masked variable or a
+  masked struct field accessed by path.
+
+Masked fields nested inside a placeholder value, such as a masked field of a
+struct passed whole, keep their masking and are returned as `*****`. Masking is
+not tracked through `format`, expressions, or other derived values. That gap
+applies to every `VariableAssignment`, not just forms, and will be addressed
+separately.
 
 For an unpinned FormDef, a later version may reference placeholders the node does
 not supply. See [Creating a UserTaskRun](#creating-a-usertaskrun).

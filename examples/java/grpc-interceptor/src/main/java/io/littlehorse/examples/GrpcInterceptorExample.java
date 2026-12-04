@@ -78,8 +78,8 @@ public class GrpcInterceptorExample {
         LHConfig config = new LHConfig(props, interceptor);
 
         // 3. Expose the collected gRPC client metrics over an HTTP endpoint Prometheus can scrape.
-        Javalin app = Javalin.create()
-                .get(METRICS_PATH, ctx -> ctx.contentType(ContentType.PLAIN).result(prometheusRegistry.scrape()));
+        Javalin app = Javalin.create(javalinConfig -> javalinConfig.routes.get(
+                METRICS_PATH, ctx -> ctx.contentType(ContentType.PLAIN).result(prometheusRegistry.scrape())));
         Runtime.getRuntime().addShutdownHook(new Thread(app::stop));
         app.start(METRICS_PORT);
         log.info("Serving Prometheus metrics at http://localhost:{}{}", METRICS_PORT, METRICS_PATH);

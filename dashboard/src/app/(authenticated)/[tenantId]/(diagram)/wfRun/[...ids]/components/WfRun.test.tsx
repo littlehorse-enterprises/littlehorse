@@ -13,6 +13,7 @@ import { Diagram } from '../../../components/Diagram'
 import { WfRun } from './WfRun'
 
 jest.mock('@/app/actions/getWfRun', () => ({ getWfRun: jest.fn() }))
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
 jest.mock('swr', () => ({
   __esModule: true,
   default: (_key: unknown, _fetcher: unknown, options: { fallbackData: unknown }) => ({ data: options.fallbackData }),

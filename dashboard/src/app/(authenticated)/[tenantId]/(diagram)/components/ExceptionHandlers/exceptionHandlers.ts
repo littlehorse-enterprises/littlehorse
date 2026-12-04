@@ -9,7 +9,7 @@ import {
 } from 'littlehorse-client/proto'
 import { Edge, MarkerType, Node } from 'reactflow'
 import { extractEdges, type DiagramEdgeData } from '../EdgeTypes/extractEdges'
-import { extractNodes, getCycleNodes } from '../NodeTypes/extractNodes'
+import { extractNodes } from '../NodeTypes/extractNodes'
 
 export const EXCEPTION_COLOR = '#f43f5e'
 
@@ -119,7 +119,6 @@ export const extractExceptionHandlers = (
         if (!handlerSpec) return
         const groupId = `${parentGroupId ? `${parentGroupId}/` : ''}handler:${sourceNodeId}:${index}`
         if (!isVisible(groupId)) return
-        getCycleNodes(handlerSpec)
         const childId = (id: string) => `${groupId}/${id}`
 
         const entrypointId = Object.keys(handlerSpec.nodes).find(

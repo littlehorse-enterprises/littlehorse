@@ -1,7 +1,6 @@
 import { NodeRun } from 'littlehorse-client/proto'
 import { ComponentType } from 'react'
 import { NodeProps as NodeFlow } from 'reactflow'
-import { Cycle } from './Cycle'
 import { Entrypoint } from './Entrypoint'
 import { ExceptionHandler, ExceptionHandlerChip } from './ExceptionHandler'
 import { Exit } from './Exit'
@@ -18,9 +17,9 @@ import { UserTask } from './UserTask/UserTask'
 import { WaitForChildWf } from './WaitForChildWf/WaitForChildWf'
 import { WaitForCondition } from './WaitForCondition'
 import { WaitForThreads } from './WaitForThreads'
-import { withLoopHandle } from './LoopHandle'
+import { withFailureHandle } from './FailureHandle'
 
-const nodeTypes: Record<NodeType | 'cycle' | 'exceptionHandler' | 'exceptionHandlerChip', ComponentType<any>> = {
+const nodeTypes: Record<NodeType | 'exceptionHandler' | 'exceptionHandlerChip', ComponentType<any>> = {
   entrypoint: Entrypoint,
   exit: Exit,
   externalEvent: ExternalEvent,
@@ -35,7 +34,6 @@ const nodeTypes: Record<NodeType | 'cycle' | 'exceptionHandler' | 'exceptionHand
   waitForChildWf: WaitForChildWf,
   waitForCondition: WaitForCondition,
   waitForThreads: WaitForThreads,
-  cycle: Cycle,
   exceptionHandler: ExceptionHandler,
   exceptionHandlerChip: ExceptionHandlerChip,
 }
@@ -51,6 +49,6 @@ export type NodeProps<
 export default Object.fromEntries(
   Object.entries(nodeTypes).map(([type, component]) => [
     type,
-    type === 'nop' || type.startsWith('exceptionHandler') ? component : withLoopHandle(component),
+    type === 'nop' || type.startsWith('exceptionHandler') ? component : withFailureHandle(component),
   ])
 )

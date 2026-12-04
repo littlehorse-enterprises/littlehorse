@@ -14,3 +14,5 @@ dotnet test sdk-dotnet/LittleHorse.Sdk.Tests
 ```
 
 Release builds use the .NET 10 SDK to pack the library. CI runs the same suite against that NuGet package on .NET 10 and 11.
+
+When opening an SDK pull request, follow the repository’s [PR title and description guidelines](../local-dev/README.md#writing-a-pull-request).
