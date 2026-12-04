@@ -401,10 +401,49 @@ func TestTypeDefToVarValStructNotNullableNull(t *testing.T) {
 	assert.NotNil(t, err)
 }
 
+func enumTypeDef(members ...string) *lhproto.TypeDefinition {
+	defs := make([]*lhproto.EnumMemberDef, 0, len(members))
+	for _, member := range members {
+		defs = append(defs, &lhproto.EnumMemberDef{Name: member})
+	}
+	return &lhproto.TypeDefinition{
+		DefinedType: &lhproto.TypeDefinition_InlineEnumDef{
+			InlineEnumDef: &lhproto.InlineEnumDef{Members: defs},
+		},
+	}
+}
+
 func TestTypeDefToVarValStructNoResolver(t *testing.T) {
 	// Without a resolver, a StructDefId-typed value cannot be coerced.
 	_, err := littlehorse.TypeDefToVarValWithResolver(
 		`{"street": "x"}`, structDefIdTypeDef("Address", 0), nil,
 	)
+	assert.NotNil(t, err)
+}
+
+func TestTypeDefToVarValEnum(t *testing.T) {
+	priorityType := enumTypeDef("LOW", "MEDIUM", "HIGH")
+
+	result, err := littlehorse.TypeDefToVarVal("HIGH", priorityType)
+	assert.Nil(t, err)
+	assert.Equal(t, "HIGH", result.GetEnum().GetName())
+
+	arrResult, err := littlehorse.TypeDefToVarVal(`["LOW", "HIGH"]`, arrayTypeDef(priorityType))
+	assert.Nil(t, err)
+	items := arrResult.GetArray().GetItems()
+	assert.Len(t, items, 2)
+	assert.Equal(t, "LOW", items[0].GetEnum().GetName())
+	assert.Equal(t, "HIGH", items[1].GetEnum().GetName())
+
+	mapResult, err := littlehorse.TypeDefToVarVal(
+		`{"p1": "MEDIUM"}`,
+		mapTypeDef(primitiveTypeDef(lhproto.VariableType_STR), priorityType),
+	)
+	assert.Nil(t, err)
+	entries := mapResult.GetMap().GetEntries()
+	assert.Len(t, entries, 1)
+	assert.Equal(t, "MEDIUM", entries[0].GetValue().GetEnum().GetName())
+
+	_, err = littlehorse.TypeDefToVarVal(`[123]`, arrayTypeDef(priorityType))
 	assert.NotNil(t, err)
 }
