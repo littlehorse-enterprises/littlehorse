@@ -225,6 +225,7 @@ public class FormDefTest {
                             "greeting",
                             thread.buildStruct("struct-user-credentials")
                                     .put("username", "obiwan")
+                                    .put("password", "hello-there")
                                     .put("unknown", thread.buildInlineStruct().put("x", "y")));
         });
 
