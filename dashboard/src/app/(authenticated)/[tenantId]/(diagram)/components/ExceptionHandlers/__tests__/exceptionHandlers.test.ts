@@ -1,5 +1,12 @@
 import { WorkflowDefinition } from '@/types'
-import { LHStatus, NodeRun, ThreadRun, WfSpec } from 'littlehorse-client/proto'
+import {
+  FailureHandlerDef,
+  FailureHandlerDef_LHFailureType,
+  LHStatus,
+  NodeRun,
+  ThreadRun,
+  WfSpec,
+} from 'littlehorse-client/proto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { extractEdges } from '../../EdgeTypes/extractEdges'
@@ -9,6 +16,7 @@ import {
   chipFootprint,
   extractExceptionHandlers,
   findHandlerRuns,
+  handlerCatches,
   HANDLER_LABEL_BAND,
   HANDLER_PADDING,
   NODE_CAPTION_HEIGHT,
@@ -122,6 +130,22 @@ test('a repeated throwing node shows its latest handler run, even when node runs
   const runs = findHandlerRuns(groups, [sourceRun(8, 2), sourceRun(3, 1)], threads)
 
   expect(runs.get(GROUP)).toMatchObject({ run: { number: 2, failureName: 'TASK_FAILURE' }, nodeRuns: [child] })
+})
+
+test('handlers catch failures the way the server matches them', () => {
+  const specific = (name: string) =>
+    FailureHandlerDef.create({ failureToCatch: { oneofKind: 'specificFailure', specificFailure: name } })
+  const anyOf = (type: FailureHandlerDef_LHFailureType) =>
+    FailureHandlerDef.create({ failureToCatch: { oneofKind: 'anyFailureOfType', anyFailureOfType: type } })
+
+  expect(handlerCatches(specific('TASK_ERROR'), 'TASK_FAILURE')).toBe(true)
+  expect(handlerCatches(specific('TASK_ERROR'), 'TIMEOUT')).toBe(true)
+  expect(handlerCatches(specific('VAR_ERROR'), 'VAR_SUB_ERROR')).toBe(true)
+  expect(handlerCatches(specific('TASK_FAILURE'), 'TIMEOUT')).toBe(false)
+  expect(handlerCatches(specific('out-of-stock'), 'out-of-stock')).toBe(true)
+  expect(handlerCatches(anyOf(FailureHandlerDef_LHFailureType.FAILURE_TYPE_ERROR), 'CHILD_FAILURE')).toBe(true)
+  expect(handlerCatches(anyOf(FailureHandlerDef_LHFailureType.FAILURE_TYPE_ERROR), 'OUT_OF_STOCK')).toBe(false)
+  expect(handlerCatches(anyOf(FailureHandlerDef_LHFailureType.FAILURE_TYPE_EXCEPTION), 'OUT_OF_STOCK')).toBe(true)
 })
 
 type Box = { x: number; y: number; w: number; h: number }
