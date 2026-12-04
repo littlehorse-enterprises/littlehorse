@@ -15,6 +15,7 @@ import io.littlehorse.sdk.common.proto.FormField;
 import io.littlehorse.sdk.common.proto.FormFieldDef;
 import io.littlehorse.sdk.common.proto.FormMetadataValue;
 import io.littlehorse.sdk.common.proto.GetFormDefRequest;
+import io.littlehorse.sdk.common.proto.InlineMapDef;
 import io.littlehorse.sdk.common.proto.InlineStructDef;
 import io.littlehorse.sdk.common.proto.LHPath;
 import io.littlehorse.sdk.common.proto.ListUserTaskRunRequest;
@@ -33,18 +34,14 @@ import io.littlehorse.sdk.common.util.Arg;
 import io.littlehorse.sdk.wfsdk.WfRunVariable;
 import io.littlehorse.sdk.wfsdk.Workflow;
 import io.littlehorse.sdk.worker.LHTaskMethod;
-import io.littlehorse.sdk.worker.LHType;
 import io.littlehorse.test.LHTest;
 import io.littlehorse.test.WithStructDefs;
 import io.littlehorse.test.WorkflowVerifier;
 import io.littlehorse.test.exception.LHTestExceptionUtil;
 import java.time.Duration;
-import java.util.Map;
 import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 @LHTest
 @WithStructDefs({UserCredentials.class})
@@ -117,6 +114,41 @@ public class FormDefTest {
     }
 
     @Test
+    void shouldOnlyAllowStructFieldsInFormFieldPaths() {
+        StructDef structDef = client.putStructDef(PutStructDefRequest.newBuilder()
+                .setName("form-output-" + UUID.randomUUID())
+                .setStructDef(InlineStructDef.newBuilder()
+                        .putFields(
+                                "attributes",
+                                StructFieldDef.newBuilder()
+                                        .setFieldType(TypeDefinition.newBuilder()
+                                                .setInlineMapDef(InlineMapDef.newBuilder()
+                                                        .setKeyType(TypeDefinition.newBuilder()
+                                                                .setPrimitiveType(VariableType.STR))
+                                                        .setValueType(TypeDefinition.newBuilder()
+                                                                .setPrimitiveType(VariableType.STR))))
+                                        .build()))
+                .build());
+
+        assertThatThrownBy(() -> client.putFormDef(formDefWithFieldPath(structDef, "attributes", "color")))
+                .isInstanceOf(StatusRuntimeException.class)
+                .hasMessageContaining("paths may only select Struct fields by name");
+        assertThat(client.putFormDef(formDefWithFieldPath(structDef, "attributes"))
+                        .getFieldsCount())
+                .isEqualTo(1);
+    }
+
+    private static PutFormDefRequest formDefWithFieldPath(StructDef structDef, String... keys) {
+        LHPath.Builder path = LHPath.newBuilder();
+        for (String key : keys) path.addPath(LHPath.Selector.newBuilder().setKey(key));
+        return PutFormDefRequest.newBuilder()
+                .setName("form-" + UUID.randomUUID())
+                .setResultStructDefId(structDef.getId())
+                .addFields(FormFieldDef.newBuilder().setFieldPath(path).putMetadata("label", literal("x")))
+                .build();
+    }
+
+    @Test
     void shouldRejectChangingResultStructDefNameAcrossFormVersions() {
         String name = "form-" + UUID.randomUUID();
         StructDef originalSchema = putStructDef();
@@ -151,8 +183,7 @@ public class FormDefTest {
         String userTaskDefName = putFormTask(placeholder("greeting"));
         Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
             WfRunVariable ssn = thread.declareStr("ssn").masked();
-            thread.assignUserTask(userTaskDefName, "obiwan", null)
-                    .withPlaceholder("greeting", thread.format("SSN: {0}", ssn));
+            thread.assignUserTask(userTaskDefName, "obiwan", null).withPlaceholder("greeting", ssn);
         });
 
         assertThatThrownBy(() -> client.putWfSpec(workflow.compileWorkflow()))
@@ -161,7 +192,7 @@ public class FormDefTest {
     }
 
     @Test
-    void shouldRejectFormattedMaskedStructFieldInPlaceholder() {
+    void shouldRejectMaskedStructFieldInPlaceholder() {
         String profileName = "profile-" + UUID.randomUUID();
         client.putStructDef(PutStructDefRequest.newBuilder()
                 .setName(profileName)
@@ -177,8 +208,7 @@ public class FormDefTest {
         String taskName = putFormTask(placeholder("greeting"));
         Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
             WfRunVariable profile = thread.declareStruct("profile", profileName, 0);
-            thread.assignUserTask(taskName, "obiwan", null)
-                    .withPlaceholder("greeting", thread.format("Hello {0}", profile.get("secret")));
+            thread.assignUserTask(taskName, "obiwan", null).withPlaceholder("greeting", profile.get("secret"));
         });
 
         assertThatThrownBy(() -> client.putWfSpec(workflow.compileWorkflow()))
@@ -283,59 +313,6 @@ public class FormDefTest {
     }
 
     @Test
-    void shouldMaskDynamicTaskOutputInFormPlaceholder() {
-        String taskName = putFormTask(placeholder("greeting"));
-        Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
-            WfRunVariable selectedTask = thread.declareStr("selected-task");
-            var output = thread.execute(selectedTask, "obiwan");
-            thread.assignUserTask(taskName, "reviewer", null).withPlaceholder("greeting", output);
-        });
-
-        workflowVerifier
-                .prepareRun(workflow, Arg.of("selected-task", "form-masked-display-name"))
-                .waitForNodeRunStatus(0, 2, RUNNING)
-                .thenVerifyWfRun(wfRun -> {
-                    UserTaskRun run = client.getUserTaskRun(client.listUserTaskRuns(ListUserTaskRunRequest.newBuilder()
-                                    .setWfRunId(wfRun.getId())
-                                    .build())
-                            .getResults(0)
-                            .getId());
-                    assertThat(run.getForm()
-                                    .getFields(0)
-                                    .getMetadataOrThrow("label")
-                                    .getStr())
-                            .isEqualTo(LHConstants.STRING_MASK);
-                })
-                .start();
-    }
-
-    @LHTaskMethod("form-masked-display-name")
-    @LHType(masked = true)
-    public String maskedDisplayName(String customer) {
-        return customer;
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"struct", "array", "map"})
-    void shouldRejectFormattingCompositeWithMaskedFields(String shape) {
-        String taskName = putFormTask(placeholder("greeting"));
-        Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
-            WfRunVariable value =
-                    switch (shape) {
-                        case "array" -> thread.declareArray("profiles", UserCredentials.class);
-                        case "map" -> thread.declareMap("profiles", String.class, UserCredentials.class);
-                        default -> thread.declareStruct("profile", UserCredentials.class);
-                    };
-            thread.assignUserTask(taskName, "reviewer", null)
-                    .withPlaceholder("greeting", thread.format("Profile: {0}", value));
-        });
-
-        assertThatThrownBy(() -> client.putWfSpec(workflow.compileWorkflow()))
-                .isInstanceOf(StatusRuntimeException.class)
-                .hasMessageContaining("exposes a masked value");
-    }
-
-    @Test
     void shouldAllowUnmaskedSiblingInPlaceholder() {
         String taskName = putFormTask(placeholder("greeting"));
         Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
@@ -346,49 +323,29 @@ public class FormDefTest {
         client.putWfSpec(workflow.compileWorkflow());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"form-profile", "form-profile-array", "form-profile-map"})
-    void shouldMaskFormattedDynamicComposite(String selectedTaskName) {
+    @Test
+    void shouldKeepMaskedFieldsHiddenWhenPassingWholeStruct() {
         String taskName = putFormTask(placeholder("greeting"));
         Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
-            WfRunVariable selectedTask = thread.declareStr("selected-task");
-            var output = thread.execute(selectedTask);
-            thread.assignUserTask(taskName, "reviewer", null)
-                    .withPlaceholder("greeting", thread.format("Profile: {0}", output));
+            WfRunVariable profile = thread.declareStruct("profile", UserCredentials.class);
+            thread.assignUserTask(taskName, "reviewer", null).withPlaceholder("greeting", profile);
         });
         workflowVerifier
-                .prepareRun(workflow, Arg.of("selected-task", selectedTaskName))
-                .waitForNodeRunStatus(0, 2, RUNNING)
-                .thenVerifyWfRun(wfRun -> {
-                    UserTaskRun run = client.getUserTaskRun(client.listUserTaskRuns(ListUserTaskRunRequest.newBuilder()
-                                    .setWfRunId(wfRun.getId())
-                                    .build())
-                            .getResults(0)
-                            .getId());
-                    assertThat(run.getForm()
-                                    .getFields(0)
-                                    .getMetadataOrThrow("label")
-                                    .getStr())
-                            .isEqualTo(LHConstants.STRING_MASK);
+                .prepareRun(workflow, Arg.of("profile", new UserCredentials("sample-user", "synthetic-private-value")))
+                .waitForNodeRunStatus(0, 1, RUNNING)
+                .thenVerifyNodeRun(0, 1, nodeRun -> {
+                    UserTaskRun run =
+                            client.getUserTaskRun(nodeRun.getUserTask().getUserTaskRunId());
+                    var fields = run.getForm()
+                            .getFields(0)
+                            .getMetadataOrThrow("label")
+                            .getStruct()
+                            .getStruct()
+                            .getFieldsMap();
+                    assertThat(fields.get("username").getValue().getStr()).isEqualTo("sample-user");
+                    assertThat(fields.get("password").getValue().getStr()).isEqualTo(LHConstants.STRING_MASK);
                 })
                 .start();
-    }
-
-    @LHTaskMethod("form-profile")
-    public UserCredentials profile() {
-        return new UserCredentials("sample-user", "synthetic-private-value");
-    }
-
-    @LHTaskMethod("form-profile-array")
-    @LHType(isLHArray = true)
-    public UserCredentials[] profiles() {
-        return new UserCredentials[] {profile()};
-    }
-
-    @LHTaskMethod("form-profile-map")
-    @LHType(isLHMap = true)
-    public Map<String, UserCredentials> profileMap() {
-        return Map.of("sample", profile());
     }
 
     private String putFormTask(FormMetadataValue label) {

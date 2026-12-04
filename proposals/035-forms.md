@@ -241,11 +241,14 @@ version, or the current latest if unpinned. Registration is rejected if:
 
 - The FormDef references a placeholder the node does not supply.
 - The node supplies a placeholder the FormDef does not reference.
-- A placeholder accesses a field or path on a dynamic task's output, directly or
-  inside another assignment such as a formatted string. Dynamic task output
-  types are unknown at registration. Whole-output references remain allowed;
-  if the executed task's output is masked, the entire placeholder value is
-  replaced with `*****` at runtime.
+- A placeholder's resolved type is masked, such as a masked variable or a
+  masked struct field accessed by path.
+
+Masked fields nested inside a placeholder value, such as a masked field of a
+struct passed whole, keep their masking and are returned as `*****`. Masking is
+not tracked through `format`, expressions, or other derived values. That gap
+applies to every `VariableAssignment`, not just forms, and will be addressed
+separately.
 
 For an unpinned FormDef, a later version may reference placeholders the node does
 not supply. See [Creating a UserTaskRun](#creating-a-usertaskrun).

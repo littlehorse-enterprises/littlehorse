@@ -140,23 +140,6 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         }
     }
 
-    /** Inspect stored masking flags before a composite is converted to unstructured text. */
-    public boolean containsMaskedFields() {
-        switch (valueType) {
-            case STRUCT:
-                return struct.getInlineStruct().getFields().values().stream()
-                        .anyMatch(field -> field.isMasked() || field.getValue().containsMaskedFields());
-            case ARRAY:
-                return array.getItems().stream().anyMatch(VariableValueModel::containsMaskedFields);
-            case MAP:
-                return map.getEntries().stream()
-                        .anyMatch(entry -> entry.getKey().containsMaskedFields()
-                                || entry.getValue().containsMaskedFields());
-            default:
-                return false;
-        }
-    }
-
     public TypeDefinitionModel getTypeDefinition() {
         if (this.valueType == ValueCase.STRUCT) {
             if (this.struct.getStructDefId() == null) {

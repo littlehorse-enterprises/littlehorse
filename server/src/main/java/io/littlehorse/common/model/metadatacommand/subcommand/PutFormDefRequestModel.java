@@ -20,6 +20,7 @@ import io.littlehorse.sdk.common.proto.FormFieldDef;
 import io.littlehorse.sdk.common.proto.FormMetadataValue;
 import io.littlehorse.sdk.common.proto.LHPath.Selector;
 import io.littlehorse.sdk.common.proto.PutFormDefRequest;
+import io.littlehorse.sdk.common.proto.TypeDefinition.DefinedTypeCase;
 import io.littlehorse.server.streams.topology.core.ExecutionContext;
 import io.littlehorse.server.streams.topology.core.MetadataProcessorContext;
 import java.util.ArrayList;
@@ -109,24 +110,36 @@ public class PutFormDefRequestModel extends MetadataSubCommand<PutFormDefRequest
             if (path.isEmpty()) {
                 throw new LHApiException(Status.INVALID_ARGUMENT, "FormDef field path must not be empty");
             }
-            for (Selector selector : path) {
-                if (selector.getSelectorTypeCase() != Selector.SelectorTypeCase.KEY) {
-                    throw new LHApiException(
-                            Status.INVALID_ARGUMENT, "FormDef field paths may only contain key selectors");
-                }
-            }
             if (!seenPaths.add(pathModel.toJsonPathStr())) {
                 throw new LHApiException(
                         Status.INVALID_ARGUMENT, "Duplicate FormDef field path: " + pathModel.toJsonPathStr());
             }
+            validateFieldPath(resultType, pathModel, context);
+            validatePlaceholders(field.getMetadata());
+        }
+    }
+
+    // Each selector must name a declared field of a Struct; the final field may be any type.
+    private static void validateFieldPath(
+            TypeDefinitionModel resultType, LHPathModel pathModel, MetadataProcessorContext context) {
+        TypeDefinitionModel current = resultType;
+        for (Selector selector : pathModel.getPath()) {
+            DefinedTypeCase kind = current.getDefinedTypeCase();
+            if (selector.getSelectorTypeCase() != Selector.SelectorTypeCase.KEY
+                    || (kind != DefinedTypeCase.STRUCT_DEF_ID && kind != DefinedTypeCase.INLINE_STRUCT_DEF)) {
+                throw new LHApiException(
+                        Status.INVALID_ARGUMENT,
+                        "Invalid FormDef field path %s: paths may only select Struct fields by name"
+                                .formatted(pathModel.toJsonPathStr()));
+            }
             try {
-                resultType.getNestedType(pathModel, context.metadataManager());
+                current = current.getNestedType(new LHPathModel(List.of(selector)), context.metadataManager())
+                        .orElseThrow();
             } catch (InvalidExpressionException exn) {
                 throw new LHApiException(
                         Status.INVALID_ARGUMENT,
                         "Invalid FormDef field path %s: %s".formatted(pathModel.toJsonPathStr(), exn.getMessage()));
             }
-            validatePlaceholders(field.getMetadata());
         }
     }
 

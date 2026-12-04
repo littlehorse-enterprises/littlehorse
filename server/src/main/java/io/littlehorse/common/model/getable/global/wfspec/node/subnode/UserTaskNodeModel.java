@@ -207,8 +207,10 @@ public class UserTaskNodeModel extends SubNode<UserTaskNode> {
     private boolean exposesMaskedValue(VariableAssignmentModel assignment) throws InvalidNodeException {
         ThreadSpecModel threadSpec = node.getThreadSpec();
         try {
-            assignment.validateFormPlaceholderPaths(threadSpec.getWfSpec(), threadSpec.getName());
-            return assignment.readsMaskedValue(metadataManager, threadSpec.getWfSpec(), threadSpec.getName());
+            return assignment
+                    .getSourceType(metadataManager, threadSpec.getWfSpec(), threadSpec.getName())
+                    .map(TypeDefinitionModel::isMasked)
+                    .orElse(false);
         } catch (InvalidExpressionException exn) {
             throw new InvalidNodeException("Invalid placeholder assignment: " + exn.getMessage(), node);
         }
