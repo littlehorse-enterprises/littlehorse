@@ -17,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useWhoAmI } from '@/contexts/WhoAmIContext'
 import { WorkflowDefinition } from '@/types'
-import { LHStatus, WfRun } from 'littlehorse-client/proto'
+import { LHStatus, Variable, WfRun } from 'littlehorse-client/proto'
 import { PlayCircleIcon, RotateCcwIcon, StopCircleIcon } from 'lucide-react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { FC, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -46,6 +46,8 @@ type Props = {
   definitionId: string
   onThreadChange?: (thread: ThreadType) => void
   headerActions?: ReactNode
+  /** WfRun variables, used to tell ThreadRuns of the same ThreadSpec apart. */
+  variables?: Variable[]
 }
 const threadFromUrl = (
   wfRun: Props['wfRun'],
@@ -68,14 +70,13 @@ const threadFromUrl = (
   }
 }
 
-export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, headerActions }) => {
+export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, headerActions, variables }) => {
   const { tenantId } = useWhoAmI()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const urlThreadRunNumber = searchParams.get('threadRunNumber')
   const threadRunNumber = urlThreadRunNumber ? parseInt(urlThreadRunNumber, 10) : null
   const threadName = searchParams.get('thread')
-
   const resolvedThread = useMemo(
     () => threadFromUrl(wfRun, spec, Number.isNaN(threadRunNumber) ? null : threadRunNumber, threadName),
     [wfRun, spec, threadRunNumber, threadName]
@@ -84,6 +85,15 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   const [thread, setThread] = useState<ThreadType>(resolvedThread)
 
   useEffect(() => {
+    // An archived selection is enriched asynchronously by getWfRun. Keep the
+    // selected thread while its data arrives instead of flashing the entrypoint.
+    if (
+      wfRun &&
+      threadRunNumber !== null &&
+      thread.number === threadRunNumber &&
+      !wfRun.threadRuns.some(run => run.number === threadRunNumber)
+    )
+      return
     setThread(resolvedThread)
   }, [resolvedThread])
 
@@ -123,7 +133,7 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     [wfRun, threadSpec, thread.name, setNodes]
   )
 
-  const resetKey = `${definitionId}|${wfRun?.id ? JSON.stringify(wfRun.id) : ''}|${thread.name}`
+  const resetKey = `${definitionId}|${wfRun?.id ? JSON.stringify(wfRun.id) : ''}|${thread.name}|${thread.number}`
   const appliedResetKey = useRef<string | null>(null)
 
   useLayoutEffect(() => {
@@ -226,9 +236,9 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
 
   return (
     <DiagramProvider value={{ thread, setThread, selectedNode: node, setSelectedNode: setNode, wfRun }}>
-      <div className="mb-2 flex items-center justify-between gap-3">
+      <div className="mb-2 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <ThreadPanel spec={spec} wfRun={wfRun} />
+          <ThreadPanel spec={spec} wfRun={wfRun} variables={variables} />
         </div>
         {(headerActions || wfRun) && (
           <div className="flex shrink-0 items-center gap-2">
