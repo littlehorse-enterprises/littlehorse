@@ -25,6 +25,7 @@ import io.littlehorse.sdk.common.proto.UTActionTrigger;
 import io.littlehorse.sdk.common.proto.UTActionTrigger.UTHook;
 import io.littlehorse.sdk.common.proto.UserTaskNode;
 import io.littlehorse.sdk.common.proto.VariableAssignment;
+import io.littlehorse.sdk.common.proto.VariableAssignment.SourceCase;
 import io.littlehorse.sdk.common.proto.VariableType;
 import io.littlehorse.server.streams.storeinternals.ReadOnlyMetadataManager;
 import io.littlehorse.server.streams.topology.core.CoreProcessorContext;
@@ -195,12 +196,24 @@ public class UserTaskNodeModel extends SubNode<UserTaskNode> {
             throw new InvalidNodeException("Placeholders not referenced by FormDef: " + unused, node);
         }
         for (Map.Entry<String, VariableAssignmentModel> entry : placeholders.entrySet()) {
+            validateStructBuilder(entry.getKey(), entry.getValue());
             if (exposesMaskedValue(entry.getValue())) {
                 throw new InvalidNodeException(
                         "Placeholder %s exposes a masked value. Unmask it or pass a reference instead"
                                 .formatted(entry.getKey()),
                         node);
             }
+        }
+    }
+
+    private void validateStructBuilder(String placeholder, VariableAssignmentModel assignment)
+            throws InvalidNodeException {
+        if (assignment.getRhsSourceType() != SourceCase.STRUCT_BUILDER) return;
+        try {
+            assignment.getStructBuilder().validate(node, metadataManager, node.getThreadSpec());
+        } catch (InvalidExpressionException exn) {
+            throw new InvalidNodeException(
+                    "Invalid struct for placeholder %s: %s".formatted(placeholder, exn.getMessage()), node);
         }
     }
 

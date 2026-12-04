@@ -217,6 +217,24 @@ public class FormDefTest {
     }
 
     @Test
+    void shouldRejectInvalidStructBuilderInPlaceholder() {
+        String taskName = putFormTask(placeholder("greeting"));
+        Workflow workflow = Workflow.newWorkflow("form-wf-" + UUID.randomUUID(), thread -> {
+            thread.assignUserTask(taskName, "obiwan", null)
+                    .withPlaceholder(
+                            "greeting",
+                            thread.buildStruct("struct-user-credentials")
+                                    .put("username", "obiwan")
+                                    .put("unknown", thread.buildInlineStruct().put("x", "y")));
+        });
+
+        assertThatThrownBy(() -> client.putWfSpec(workflow.compileWorkflow()))
+                .isInstanceOf(StatusRuntimeException.class)
+                .hasMessageContaining("Invalid struct for placeholder greeting")
+                .hasMessageContaining("does not contain field 'unknown'");
+    }
+
+    @Test
     void shouldRejectWfSpecWithMissingPlaceholder() {
         String userTaskDefName = putFormTask(placeholder("greeting"));
         Workflow workflow = Workflow.newWorkflow(
