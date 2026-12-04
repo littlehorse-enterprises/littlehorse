@@ -64,7 +64,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: sdk-rust -> target
-      - run: python3 scripts/check-packages.py
+      - run: cargo package --workspace --locked
   stable-server:
     runs-on: ubuntu-latest
     timeout-minutes: 20
