@@ -1,4 +1,2 @@
-todo:
-  - id: user-task-placeholder
-    reason: User task form placeholders added upstream are not yet exposed by the Rust workflow builder.
+todo: []
 not_applicable: []

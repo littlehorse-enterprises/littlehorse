@@ -1263,6 +1263,7 @@ enum NodeEdit {
     EventTimeout(VariableAssignment),
     Correlation(VariableAssignment, bool),
     Notes(VariableAssignment),
+    Placeholder(String, VariableAssignment),
     CancellationException(VariableAssignment),
 }
 type PendingEdits = Arc<Mutex<Vec<(String, NodeEdit)>>>;
@@ -1302,6 +1303,10 @@ impl ThreadBuilder {
                 }
                 (Some(node::Node::UserTask(task)), NodeEdit::Notes(notes)) => {
                     task.notes = Some(notes);
+                    true
+                }
+                (Some(node::Node::UserTask(task)), NodeEdit::Placeholder(name, value)) => {
+                    task.placeholders.insert(name, value);
                     true
                 }
                 (Some(node::Node::UserTask(task)), NodeEdit::CancellationException(name)) => {
@@ -1368,7 +1373,7 @@ typed_output!(
     TaskOutput,
     /// Returned by `wait_for_event`; chain `timeout` or `with_correlation_id`.
     EventOutput,
-    /// Returned by user task assignment; chain `with_notes` or `with_on_cancellation_exception`.
+    /// Returned by user task assignment; chain `with_notes`, `with_placeholder`, or `with_on_cancellation_exception`.
     UserTaskOutput
 );
 impl TaskOutput {
@@ -1396,6 +1401,11 @@ impl EventOutput {
     }
 }
 impl UserTaskOutput {
+    /// Supply a form placeholder value, evaluated when the user task run is created.
+    /// Setting the same name again replaces its previous value.
+    pub fn with_placeholder(&self, name: impl Into<String>, value: impl Into<Expression>) -> Self {
+        self.edit(NodeEdit::Placeholder(name.into(), value.into().0))
+    }
     pub fn with_notes(&self, notes: impl Into<Expression>) -> Self {
         self.edit(NodeEdit::Notes(notes.into().0))
     }

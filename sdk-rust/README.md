@@ -5,7 +5,7 @@
 Async Rust SDK for LittleHorse, with v1.3.1 server compatibility, using Tokio, tonic, and prost. Includes
 all public RPCs from the shared schemas, a workflow DSL, native value and schema adapters, task workers,
 cluster assignment/reconnection, durable checkpoints, TLS/mTLS, and OAuth refresh.
-All **147 upstream conformance cases** are implemented: 119 workflow cases, 20
+All **148 upstream conformance cases** are implemented: 120 workflow cases, 20
 serialization cases, and 8 registration cases. Base and feature variants are
 independently constructed through Rust APIs and graded by the upstream runner.
 

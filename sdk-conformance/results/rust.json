@@ -2,9 +2,9 @@
   "sdk": "rust",
   "corpusRevision": "9d08c2909",
   "summary": {
-    "PASS": 147,
+    "PASS": 148,
     "FAIL": 0,
-    "SKIP": 1,
+    "SKIP": 0,
     "MISSING": 0
   },
   "outcomes": {
@@ -634,8 +634,11 @@
     },
     "user-task-placeholder": {
       "area": "wfsdk",
-      "outcome": "SKIP",
-      "excuse": "todo"
+      "outcome": "PASS",
+      "units": {
+        "base": "PASS",
+        "feature": "PASS"
+      }
     },
     "var-as-inherited": {
       "area": "wfsdk",

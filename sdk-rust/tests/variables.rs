@@ -234,6 +234,46 @@ fn user_task_helpers_set_assignment_and_notes() {
 }
 
 #[test]
+fn user_task_placeholders_preserve_expressions_and_replace_duplicate_names() {
+    let workflow = Workflow::define("user-task-placeholders", |wf| {
+        let title = wf.declare_str("title");
+        let review = wf
+            .assign_user_task_to_user("review", "alice")
+            .with_placeholder("title", "Original title")
+            .with_placeholder("reviewer", "Alice");
+        // Applying pending edits through node_mut must not lose later updates.
+        wf.node_mut(&review)?;
+        review.with_placeholder("title", &title);
+        wf.assign_user_task_to_group("triage", "support");
+        Ok(())
+    })
+    .unwrap();
+    let request = workflow.compile().unwrap();
+    assert_eq!(workflow.compile().unwrap(), request);
+    let tasks: HashMap<_, _> = request.thread_specs["entrypoint"]
+        .nodes
+        .values()
+        .filter_map(|node| match &node.node {
+            Some(node::Node::UserTask(task)) => Some((task.user_task_def_name.as_str(), task)),
+            _ => None,
+        })
+        .collect();
+    let placeholders = &tasks["review"].placeholders;
+    assert_eq!(placeholders.len(), 2);
+    assert_eq!(
+        placeholders["title"].r#source,
+        Some(variable_assignment::Source::VariableName("title".into()))
+    );
+    assert_eq!(
+        placeholders["reviewer"].r#source,
+        Some(variable_assignment::Source::LiteralValue(VariableValue {
+            value: Some(variable_value::Value::Str("Alice".into())),
+        }))
+    );
+    assert!(tasks["triage"].placeholders.is_empty());
+}
+
+#[test]
 fn chained_node_options_match_the_options_structs() {
     use littlehorse::{EventOptions, TaskOptions};
     let chained = Workflow::define("options", |wf| {

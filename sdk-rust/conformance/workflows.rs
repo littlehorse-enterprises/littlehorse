@@ -799,6 +799,7 @@ fn java_user_task_actions(cases: &mut std::collections::BTreeMap<String, PutWfSp
     for case in [
         "assign-user-task",
         "user-task-notes",
+        "user-task-placeholder",
         "user-task-on-cancellation-exception",
         "release-to-group-on-deadline",
         "reassign-user-task",
@@ -857,6 +858,9 @@ fn java_user_task_actions(cases: &mut std::collections::BTreeMap<String, PutWfSp
                 }
                 if case == "user-task-on-cancellation-exception" {
                     thread.user_task_cancellation_exception(&output, "cancelled".into());
+                }
+                if case == "user-task-placeholder" {
+                    output.with_placeholder("title", "Expense approval");
                 }
                 Ok(())
             })
