@@ -350,6 +350,8 @@ Here at LittleHorse, we use the [Conventional Commits v1.0.0](https://www.conven
 
 Conventional Commits provides a standardized format for describing proposed changes and provides semantic versioning support for certain *types* of changes.
 
+Write the PR title as the commit subject. Keep the optional PR description to 500 characters or fewer, including Markdown and line breaks. GitHub uses the title and description for the squash commit. Put detailed rationale, test output, and screenshots in PR comments.
+
 The basic structure of a conventional commit message is as follows.
 
 ```
