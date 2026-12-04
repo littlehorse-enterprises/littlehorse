@@ -38,7 +38,10 @@ jobs:
               print("::error::Use a Conventional Commits title, e.g. feat(server): add retry support.")
           if len(body) > limit:
               print(f"::error::The PR description has {len(body)} characters (maximum {limit}). Move extra details to a comment.")
-          sys.exit(0 if valid_title and len(body) <= limit else 1)
+          template_note = re.search(r"<!--\s*Replace this note with a (?:short )?squash commit body\b", body)
+          if template_note:
+              print("::error::Remove the template note from the PR description. You can leave the description empty.")
+          sys.exit(0 if valid_title and len(body) <= limit and not template_note else 1)
       - name: Report merge queue check
         if: github.event_name == 'merge_group'
         run: echo "PR metadata is validated on the individual pull requests."
