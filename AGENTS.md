@@ -91,7 +91,14 @@ It's also helpful to reuse a single `WfSpec` for multiple test cases rather than
 
 - Dashboard env lives in dashboard/.env.local (not repo root). Use LHC_* vars to point to the server; OAuth env uses LHD_* and Keycloak vars (see [dashboard/README.md](dashboard/README.md)).
 - Server auth modes (OAuth/mTLS) require local-dev scripts and config files in local-dev/configs (see [local-dev/README.md](local-dev/README.md)).
-- PR messages follow Conventional Commits v1.0.0 (see [local-dev/README.md](local-dev/README.md)).
+
+## Opening or editing a pull request
+
+- Write a Conventional Commits title with a type, optional scope, and a concise subject, e.g. `fix(server): preserve retry state on restart`. For a breaking change, put `!` before the colon.
+- GitHub uses the PR description as the squash commit body. Remove the template note. Leave the description empty if the title is sufficient, or write one or two sentences explaining the change and why it matters.
+- Before submitting or editing the PR, count the final description. The maximum is **500 characters**, including Markdown and line breaks. Put detailed implementation notes, test output, and screenshots in PR comments.
+
+See the [contributor guide](local-dev/README.md#writing-a-pull-request) for an example.
 
 ## Integration points & boundaries
 

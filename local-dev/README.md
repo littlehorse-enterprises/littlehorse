@@ -346,26 +346,14 @@ This is handled by the `publish-snapshots` workflow, which publishes both Java l
 
 ## Writing a Pull Request
 
-Here at LittleHorse, we use the [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) specification for writing pull request messages.
+GitHub uses the PR title and description as the squash commit subject and body. Write them as you want them to appear in the commit history.
 
-Conventional Commits provides a standardized format for describing proposed changes and provides semantic versioning support for certain *types* of changes.
+- **Title.** Use `type: subject` or `type(scope): subject`. Use `fix` for a patch and `feat` for a new feature (minor version). Mark a breaking change with `!` before the colon or a `BREAKING CHANGE:` footer in the body.
+- **Description.** Remove the template note. Leave the description empty if the title says enough, or briefly explain what changed and why. The maximum is **500 characters**, including Markdown and line breaks.
+- **Comments.** Put detailed rationale, test output, and screenshots in PR comments so reviewers have the context and the commit stays concise.
 
-Write the PR title as the commit subject. Keep the optional PR description to 500 characters or fewer, including Markdown and line breaks. GitHub uses the title and description for the squash commit. Put detailed rationale, test output, and screenshots in PR comments.
+For example, a PR titled `fix(server): preserve retry state on restart` could use this entire description:
 
-The basic structure of a conventional commit message is as follows.
+> Persist the attempt count before scheduling the next retry so a server restart cannot reset the retry budget.
 
-```
-<type>[optional scope]: <description>
-
-[optional body]
-
-[optional footer(s)]
-```
-
-Certain *types* of commits correlate to semantic versioning updates:
-
-- fix: PATCH
-- feat: MINOR
-- a commit with the footer `BREAKING CHANGE:` or a `!` after the type/scope
-
-You should reference the Conventional Commits v1.0.0 [website](https://www.conventionalcommits.org/en/v1.0.0/) for additional *types*, detailed specification rules, examples, and FAQs about the practice before making a pull request.
+The **PR metadata** check runs when you open the PR or edit its title or description. For the full title and footer syntax, see [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
