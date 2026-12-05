@@ -22,6 +22,7 @@ jest.mock('./getInheritedVariables', () => ({
 const wfRunId = { id: 'run' }
 const props = { wfRunId, tenantId: 'tenant' }
 const client = {
+  getInactiveThreadRun: jest.fn(),
   getWfRun: jest.fn(),
   getWfSpec: jest.fn(),
   getInlineWfSpec: jest.fn(),
@@ -88,6 +89,24 @@ beforeEach(() => {
 })
 
 afterEach(() => jest.restoreAllMocks())
+
+it('resolves archived deep links with their node runs', async () => {
+  const archived = ThreadRun.create({ number: 17, threadSpecName: 'main' })
+  client.getInactiveThreadRun.mockResolvedValue({ threadRun: archived, inactiveReason: { oneofKind: 'archived' } })
+  const node = NodeRun.create({ id: { wfRunId, threadRunNumber: 17, position: 0 }, threadSpecName: 'main' })
+  client.listNodeRuns.mockResolvedValue({ results: [node] })
+  const result = await getWfRun({ ...props, threadRunNumber: 17 })
+  expect(result.wfRun.threadRuns.find(run => run.number === 17)).toMatchObject({ isArchived: true, nodeRuns: [node] })
+})
+
+it('does not expose queued runs as selectable diagram runs', async () => {
+  client.getInactiveThreadRun.mockResolvedValue({
+    threadRun: ThreadRun.create({ number: 17, threadSpecName: 'main' }),
+    inactiveReason: { oneofKind: 'queued' },
+  })
+  const result = await getWfRun({ ...props, threadRunNumber: 17 })
+  expect(result.wfRun.threadRuns.map(run => run.number)).toEqual([0])
+})
 
 it('loads inline workflows with paginated node runs and condition outputs', async () => {
   const nodeRuns = configureWorkflow(['first', 'second'])

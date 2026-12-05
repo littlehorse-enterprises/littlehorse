@@ -20,7 +20,7 @@
     "@opentelemetry/exporter-prometheus": "0.220.0",
     "@opentelemetry/host-metrics": "^0.35.5",
     "@opentelemetry/instrumentation": "^0.221.0",
-    "@opentelemetry/instrumentation-http": "^0.221.0",
+    "@opentelemetry/instrumentation-http": "^0.222.0",
     "@opentelemetry/instrumentation-runtime-node": "^0.12.2",
     "@opentelemetry/resources": "^2.9.0",
     "@opentelemetry/sdk-metrics": "^2.9.0",
@@ -44,8 +44,9 @@
     "date-fns": "^4.1.0",
     "elkjs": "^0.11.0",
     "littlehorse-client": "link:../sdk-js",
+    "lossless-json": "^4.3.3",
     "lucide-react": "^0.519.0",
-    "next": "^16.4.1",
+    "next": "^16.4.5",
     "next-auth": "^4.24.15",
     "react": "^19.2.7",
     "react-day-picker": "^9.14.0",
@@ -84,9 +85,10 @@
   },
   "pnpm": {
     "overrides": {
-      "systeminformation": "^5.31.6",
+      "systeminformation": "^5.33.16",
       "form-data": "^4.0.6",
       "postcss": "^8.5.10",
+      "postcss-selector-parser": "^6.1.5",
       "brace-expansion": "^1.1.21",
       "sharp": "^0.35.0",
       "source-map-js": "^1.2.2",
@@ -94,7 +96,9 @@
       "svgo": "^3.3.4",
       "browserslist": "^4.28.7",
       "js-yaml@>=3 <3.15.2": "3.15.2",
-      "js-yaml@>=4 <4.3.2": "4.3.2"
+      "js-yaml@>=4 <4.3.2": "4.3.2",
+      "cross-spawn": "^7.1.0",
+      "ws@>=8 <8.23.0": "^8.23.0"
     }
   }
 }
