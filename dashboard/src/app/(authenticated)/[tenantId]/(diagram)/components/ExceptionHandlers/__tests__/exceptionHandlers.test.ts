@@ -75,6 +75,8 @@ describe('extractExceptionHandlers', () => {
       `${GROUP}/1-my-task-TASK`,
       `${GROUP}/2-exit-EXIT`,
     ])
+    // Its own edges say which group they belong to, so they are decorated from the handler's ThreadRun.
+    expect(edges.every(edge => edge.data?.handlerGroupId === GROUP)).toBe(true)
   })
 
   test('a rethrowing handler shows its failing exit and never resumes', () => {
@@ -122,14 +124,20 @@ test('a repeated throwing node shows its latest handler run, even when node runs
       failures: [{ failureName: 'TASK_FAILURE', failureHandlerThreadrunId: handlerNumber }],
     })
   const child = NodeRun.create({ nodeName: '1-my-task-TASK' })
+  const outputs = { '1-my-task-TASK': { value: { oneofKind: 'str' as const, str: 'handled' } } }
   const threads = [1, 2].map(number => ({
     ...ThreadRun.create({ number, threadSpecName: HANDLER, status: LHStatus.COMPLETED }),
     nodeRuns: number === 2 ? [child] : [],
+    nodeOutputValues: number === 2 ? outputs : undefined,
   }))
 
   const runs = findHandlerRuns(groups, [sourceRun(8, 2), sourceRun(3, 1)], threads)
 
-  expect(runs.get(GROUP)).toMatchObject({ run: { number: 2, failureName: 'TASK_FAILURE' }, nodeRuns: [child] })
+  expect(runs.get(GROUP)).toMatchObject({
+    run: { number: 2, failureName: 'TASK_FAILURE' },
+    nodeRuns: [child],
+    nodeOutputValues: outputs,
+  })
 })
 
 test('handlers catch failures the way the server matches them', () => {

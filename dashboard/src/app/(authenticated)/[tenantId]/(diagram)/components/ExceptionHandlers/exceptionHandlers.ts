@@ -6,6 +6,7 @@ import {
   LHStatus,
   NodeRun,
   ThreadSpec,
+  VariableValue,
 } from 'littlehorse-client/proto'
 import { Edge, MarkerType, Node } from 'reactflow'
 import { extractEdges, type DiagramEdgeData } from '../EdgeTypes/extractEdges'
@@ -38,6 +39,13 @@ export type ExceptionHandlerData = {
   footprint?: { w: number; h: number }
   run?: HandlerRun
   fade?: boolean
+}
+
+/** The handler ThreadRun an inlined group ran, with what its edges and nodes are decorated from. */
+export type HandlerRunState = {
+  run: HandlerRun
+  nodeRuns: NodeRun[]
+  nodeOutputValues?: Record<string, VariableValue>
 }
 
 export type HandlerChildData = {
@@ -197,7 +205,13 @@ export const extractExceptionHandlers = (
         }
 
         for (const edge of extractEdges(handlerSpec)) {
-          edges.push({ ...edge, id: childId(edge.id), source: childId(edge.source), target: childId(edge.target) })
+          edges.push({
+            ...edge,
+            id: childId(edge.id),
+            source: childId(edge.source),
+            target: childId(edge.target),
+            data: { ...edge.data!, handlerGroupId: groupId },
+          })
         }
 
         edges.push(
@@ -320,8 +334,8 @@ export const findHandlerRuns = (
   handlerGroups: ExceptionHandlerData[],
   threadNodeRuns: NodeRun[] | undefined,
   threadRuns: ThreadRunWithNodeRuns[]
-): Map<string, { run: HandlerRun; nodeRuns: NodeRun[] }> => {
-  const result = new Map<string, { run: HandlerRun; nodeRuns: NodeRun[] }>()
+): Map<string, HandlerRunState> => {
+  const result = new Map<string, HandlerRunState>()
   // extractExceptionHandlers emits parents before the groups nested in them.
   for (const group of handlerGroups) {
     const containerRuns = group.parentGroupId ? result.get(group.parentGroupId)?.nodeRuns : threadNodeRuns
@@ -345,6 +359,7 @@ export const findHandlerRuns = (
             failureMessage: failure.message,
           },
           nodeRuns: handlerThread.nodeRuns,
+          nodeOutputValues: handlerThread.nodeOutputValues,
         })
       }
     }

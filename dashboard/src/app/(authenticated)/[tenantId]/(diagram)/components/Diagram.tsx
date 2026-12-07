@@ -34,7 +34,7 @@ import ReactFlow, {
 import 'reactflow/dist/base.css'
 import { DiagramProvider, NodeInContext, ThreadType } from '../context'
 import edgeTypes from './EdgeTypes'
-import { getNodeRunTransitions } from './EdgeTypes/edgeConditionDisplay'
+import { decorateRunEdge, edgeScope, type EdgeScope } from './EdgeTypes/decorateRunEdge'
 import { extractEdges } from './EdgeTypes/extractEdges'
 import {
   extractExceptionHandlers,
@@ -142,7 +142,6 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
 
   const threadRun = useMemo(() => wfRun?.threadRuns.find(tr => tr.number === thread.number), [thread.number, wfRun])
   const threadNodeRuns = threadRun?.nodeRuns
-  const nodeOutputValues = threadRun?.nodeOutputValues
 
   const handlerGroups = useMemo(() => listHandlerGroups(spec, thread.name), [spec, thread.name])
 
@@ -267,29 +266,27 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     [hiddenHandlerSources, wfRun, handlerRuns, getNodeRuns]
   )
 
-  const transitions = useMemo(() => getNodeRunTransitions(threadNodeRuns), [threadNodeRuns])
+  // The open thread's edges, and each inlined handler's edges in its own ThreadSpec and ThreadRun.
+  const edgeScopes = useMemo(() => {
+    const scopes = new Map<string | undefined, EdgeScope>([[undefined, edgeScope(threadSpec, '', threadRun)]])
+    for (const group of handlerGroups)
+      scopes.set(
+        group.groupId,
+        edgeScope(spec.threadSpecs[group.handlerSpecName], `${group.groupId}/`, handlerRuns.get(group.groupId))
+      )
+    return scopes
+  }, [spec, threadSpec, threadRun, handlerGroups, handlerRuns])
 
   const decorateEdge = useCallback(
-    (edge: RFEdge): RFEdge => {
-      if (!wfRun || !edge.data) return edge
-      const { isConditionalBranchEdge: isBranch, isExceptionEdge, isResumeEdge, handlerGroupId } = edge.data
-      if (isExceptionEdge || isResumeEdge) {
-        const run = handlerRuns.get(handlerGroupId!)?.run
-        const fade = isExceptionEdge ? !run : run?.status !== LHStatus.COMPLETED
-        return { ...edge, data: { ...edge.data, nodeOutputValues, fade } }
-      }
-      const parallel = threadSpec.nodes[edge.source]?.outgoingEdges.filter(e => e.sinkNodeName === edge.target)
-      const reached =
-        isBranch && transitions && parallel?.length === 1
-          ? (transitions.get(edge.source)?.has(edge.target) ?? false)
-          : undefined
-      return {
-        ...edge,
-        animated: isBranch ? reached === true : edge.animated,
-        data: { ...edge.data, nodeOutputValues, fade: reached === false },
-      }
-    },
-    [wfRun, nodeOutputValues, threadSpec, transitions, handlerRuns]
+    (edge: RFEdge): RFEdge =>
+      wfRun
+        ? decorateRunEdge(
+            edge,
+            groupId => edgeScopes.get(groupId),
+            groupId => handlerRuns.get(groupId)?.run
+          )
+        : edge,
+    [wfRun, edgeScopes, handlerRuns]
   )
 
   useLayoutEffect(() => {
