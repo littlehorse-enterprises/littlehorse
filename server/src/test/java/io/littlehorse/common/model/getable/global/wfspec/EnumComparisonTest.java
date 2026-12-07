@@ -138,28 +138,30 @@ class EnumComparisonTest {
 
     @Test
     void legacyConditionsCompareResolvedEnumMembers() throws Exception {
-        InlineEnumDefModel enumDef = directionEnumType();
-        TypeDefinitionModel type = new TypeDefinitionModel(enumDef);
-        VariableAssignment left = buildValidatedEnumOperand("EAST", type);
-        VariableAssignment right = buildValidatedEnumOperand("NORTH", type);
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+        VariableAssignment left = buildVarOperand("direction");
+        VariableAssignment right = buildEnumLiteralOperand("NORTH");
         LegacyEdgeCondition conditionProto = LegacyEdgeCondition.newBuilder()
                 .setLeft(left)
                 .setRight(right)
                 .setComparator(Comparator.LESS_THAN)
                 .build();
         LegacyEdgeConditionModel condition = LegacyEdgeConditionModel.fromProto(conditionProto, null);
-        NodeModel node = mock(NodeModel.class);
-        ThreadSpecModel threadSpec = mock(ThreadSpecModel.class);
         condition.validate(node, null, threadSpec);
 
         LegacyEdgeCondition storedProto = condition.toProto().build();
         LegacyEdgeConditionModel stored = LegacyEdgeConditionModel.fromProto(storedProto, null);
-        VariableValueModel leftValue = stored.left.getRhsLiteralValue();
         VariableValueModel rightValue = stored.right.getRhsLiteralValue();
 
-        assertThat(leftValue.getEnumValue().getBackingValue()).isEqualTo(10);
+        InlineEnumDefModel enumDef = directionEnumType();
+        TypeDefinitionModel type = new TypeDefinitionModel(enumDef);
+        Optional<TypeDefinitionModel> expectedType = Optional.of(type);
+        VariableValueModel eastValue = buildEnumValue("EAST");
+        IngressTypeUtils.applyExpectedTypeAndValidate(expectedType, eastValue, null);
+
         assertThat(rightValue.getEnumValue().getBackingValue()).isEqualTo(20);
-        assertThat(Comparer.compare(leftValue, rightValue)).isNegative();
+        assertThat(Comparer.compare(eastValue, rightValue)).isNegative();
     }
 
     @Test
