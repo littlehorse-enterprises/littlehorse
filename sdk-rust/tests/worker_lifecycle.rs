@@ -21,6 +21,8 @@ struct Fixture {
     fence: bool,
     host: LhHostInfo,
     assigned: Arc<AtomicBool>,
+    cluster_healthy: Arc<AtomicBool>,
+    register_fails: Arc<AtomicBool>,
 }
 #[tonic::async_trait]
 impl LittleHorse for Fixture {
@@ -28,13 +30,16 @@ impl LittleHorse for Fixture {
         &self,
         _: Request<RegisterTaskWorkerRequest>,
     ) -> Result<Response<RegisterTaskWorkerResponse>, Status> {
+        if self.register_fails.load(Ordering::SeqCst) {
+            return Err(Status::unavailable("heartbeat down"));
+        }
         Ok(Response::new(RegisterTaskWorkerResponse {
             your_hosts: if self.assigned.load(Ordering::SeqCst) {
                 vec![self.host.clone()]
             } else {
                 vec![]
             },
-            is_cluster_healthy: Some(true),
+            is_cluster_healthy: Some(self.cluster_healthy.load(Ordering::SeqCst)),
         }))
     }
     async fn poll_task(
@@ -83,6 +88,8 @@ struct Harness {
     config: ClientConfig,
     reports: mpsc::Receiver<ReportTaskRun>,
     assigned: Arc<AtomicBool>,
+    cluster_healthy: Arc<AtomicBool>,
+    register_fails: Arc<AtomicBool>,
     server: tokio::task::JoinHandle<Result<(), tonic::transport::Error>>,
 }
 impl Drop for Harness {
@@ -95,6 +102,8 @@ async fn start(retries: usize, fence: bool) -> Harness {
     let address = listener.local_addr().unwrap();
     let (reports, received) = mpsc::channel(10);
     let assigned = Arc::new(AtomicBool::new(true));
+    let cluster_healthy = Arc::new(AtomicBool::new(true));
+    let register_fails = Arc::new(AtomicBool::new(false));
     let fixture = Fixture {
         reports,
         retries: Arc::new(AtomicUsize::new(retries)),
@@ -104,6 +113,8 @@ async fn start(retries: usize, fence: bool) -> Harness {
             port: i32::from(address.port()),
         },
         assigned: assigned.clone(),
+        cluster_healthy: cluster_healthy.clone(),
+        register_fails: register_fails.clone(),
     };
     let server = tokio::spawn(
         tonic::transport::Server::builder()
@@ -117,6 +128,8 @@ async fn start(retries: usize, fence: bool) -> Harness {
         },
         reports: received,
         assigned,
+        cluster_healthy,
+        register_fails,
         server,
     }
 }
@@ -259,6 +272,46 @@ async fn cluster_registration_tracks_assignment_removal() {
     })
     .await
     .unwrap();
+    shutdown.send(true).unwrap();
+    task.await.unwrap().unwrap();
+}
+#[tokio::test]
+async fn health_reason_follows_heartbeats_like_the_java_sdk() {
+    use littlehorse::worker::{WorkerHealth, WorkerHealthReason};
+    async fn wait_for(health: &mut watch::Receiver<WorkerHealth>, reason: WorkerHealthReason) {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while health.borrow_and_update().reason() != reason {
+                health.changed().await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+    }
+    let fixture = start(0, false).await;
+    fixture.assigned.store(false, Ordering::SeqCst);
+    let mut worker = Worker::new("health", |_| async { Ok(VariableValue::default()) });
+    worker.heartbeat_interval = std::time::Duration::from_millis(20);
+    worker.reconnect_delay = std::time::Duration::from_millis(20);
+    let mut health = worker.health();
+    // Like Java, a worker is healthy before its first heartbeat, though not yet ready.
+    assert!(health.borrow().is_healthy());
+    assert!(!health.borrow().ready());
+    let config = fixture.config.clone();
+    let (shutdown, receiver) = watch::channel(false);
+    let task = tokio::spawn(async move { worker.run_cluster(config, receiver).await });
+
+    fixture.cluster_healthy.store(false, Ordering::SeqCst);
+    wait_for(&mut health, WorkerHealthReason::ServerRebalancing).await;
+    assert!(!health.borrow().is_healthy());
+    fixture.cluster_healthy.store(true, Ordering::SeqCst);
+    wait_for(&mut health, WorkerHealthReason::Healthy).await;
+
+    fixture.register_fails.store(true, Ordering::SeqCst);
+    wait_for(&mut health, WorkerHealthReason::Unhealthy).await;
+    assert!(!health.borrow().is_healthy());
+    fixture.register_fails.store(false, Ordering::SeqCst);
+    wait_for(&mut health, WorkerHealthReason::Healthy).await;
+
     shutdown.send(true).unwrap();
     task.await.unwrap().unwrap();
 }

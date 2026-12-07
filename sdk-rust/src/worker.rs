@@ -330,15 +330,74 @@ impl Drop for AbortHandler {
         self.0.abort();
     }
 }
-#[derive(Clone, Debug, Default)]
+/// Why a worker is or is not healthy, matching `LHTaskWorkerHealthReason` in the Java SDK.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WorkerHealthReason {
+    /// The last heartbeat to the bootstrap server failed.
+    Unhealthy,
+    /// The server reported that the cluster is rebalancing.
+    ServerRebalancing,
+    /// Healthy and ready to execute tasks.
+    Healthy,
+}
+#[derive(Clone, Debug)]
 pub struct WorkerHealth {
     pub registered: bool,
     pub cluster_healthy: bool,
     pub assigned_hosts: usize,
     pub connected_hosts: usize,
     pub last_error: Option<String>,
+    // Java's liveness flags: both start true and only heartbeats change them.
+    heartbeat_ok: bool,
+    cluster_ok: bool,
+}
+impl Default for WorkerHealth {
+    fn default() -> Self {
+        Self {
+            registered: false,
+            cluster_healthy: false,
+            assigned_hosts: 0,
+            connected_hosts: 0,
+            last_error: None,
+            heartbeat_ok: true,
+            cluster_ok: true,
+        }
+    }
 }
 impl WorkerHealth {
+    /// Health as the other SDKs report it: healthy until a heartbeat fails or the server
+    /// reports the cluster as unhealthy, and healthy again after the next good heartbeat.
+    /// Stream errors on assigned hosts do not count; use [`ready`](Self::ready) for that.
+    ///
+    /// ```no_run
+    /// # async fn run(config: littlehorse::ClientConfig, worker: littlehorse::worker::Worker) {
+    /// use littlehorse::worker::WorkerHealthReason;
+    /// let mut health = worker.health(); // subscribe before `start` takes the worker
+    /// tokio::spawn(async move {
+    ///     while health.changed().await.is_ok() {
+    ///         if health.borrow().reason() != WorkerHealthReason::Healthy {
+    ///             eprintln!("worker unhealthy: {:?}", health.borrow().reason());
+    ///         }
+    ///     }
+    /// });
+    /// littlehorse::worker::start(config, [worker]).await.unwrap();
+    /// # }
+    /// ```
+    pub fn reason(&self) -> WorkerHealthReason {
+        if !self.cluster_ok {
+            WorkerHealthReason::ServerRebalancing
+        } else if !self.heartbeat_ok {
+            WorkerHealthReason::Unhealthy
+        } else {
+            WorkerHealthReason::Healthy
+        }
+    }
+    /// Whether [`reason`](Self::reason) is [`WorkerHealthReason::Healthy`].
+    pub fn is_healthy(&self) -> bool {
+        self.reason() == WorkerHealthReason::Healthy
+    }
+    /// Stricter than [`is_healthy`](Self::is_healthy): registered, cluster healthy, and
+    /// connected to every assigned host.
     pub fn ready(&self) -> bool {
         self.registered
             && self.cluster_healthy
@@ -471,6 +530,7 @@ impl Worker {
                     Err(error) => {
                         self.health.send_modify(|health| {
                             health.registered = false;
+                            health.heartbeat_ok = false;
                             health.last_error = Some(error.to_string());
                         });
                     }
@@ -557,12 +617,15 @@ impl Worker {
                     self.health.send_modify(|health| {
                         health.registered = true;
                         health.cluster_healthy = response.is_cluster_healthy.unwrap_or(false);
+                        health.heartbeat_ok = true;
+                        health.cluster_ok = response.is_cluster_healthy.unwrap_or(true);
                         health.assigned_hosts = assigned.len();
                     });
                 }
                 Some(Err(error)) => {
                     self.health.send_modify(|health| {
                         health.registered = false;
+                        health.heartbeat_ok = false;
                         health.last_error = Some(error.to_string());
                     });
                     bootstrap = None;
