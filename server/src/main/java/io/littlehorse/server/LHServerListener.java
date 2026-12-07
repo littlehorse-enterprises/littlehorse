@@ -1418,8 +1418,9 @@ public class LHServerListener extends LittleHorseImplBase implements Closeable {
     public void countTaskRun(CountTaskRunRequest request, StreamObserver<Count> responseObserver) {
         CountTaskRunRequestModel reqModel =
                 LHSerializable.fromProto(request, CountTaskRunRequestModel.class, requestContext());
-        CountModel countResponse = handleCount(reqModel);
-        responseObserver.onNext(countResponse.toProto().build());
+        responseObserver.onNext(Count.newBuilder()
+                .setValue(internalComms.countScheduledTasks(reqModel.validatedTaskDefName()))
+                .build());
         responseObserver.onCompleted();
     }
 

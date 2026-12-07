@@ -22,6 +22,7 @@ import io.littlehorse.server.streams.BackendInternalComms;
 import io.littlehorse.server.streams.CommandSender;
 import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.ServerTopologyV2;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.taskqueue.PollTaskRequestObserver;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
 import io.littlehorse.server.streams.topology.core.CoreStoreProvider;
@@ -71,6 +72,11 @@ public class LHServer {
     private final RequestQuotaManager requestQuotaManager;
     private final QuotaUsageReporter quotaUsageReporter;
     private final CommandProcessorMetrics commandProcessorMetrics = new CommandProcessorMetrics();
+    private final ScheduledTaskCounts scheduledTaskCounts = new ScheduledTaskCounts();
+
+    public ScheduledTaskCounts scheduledTaskCounts() {
+        return scheduledTaskCounts;
+    }
 
     private RequestExecutionContext requestContext() {
         return contextKey.get();
@@ -108,7 +114,14 @@ public class LHServer {
 
         coreStoreProvider = new CoreStoreProvider(this.coreStreams);
         this.internalComms = new BackendInternalComms(
-                config, coreStreams, timerStreams, metadataCache, contextKey, coreStoreProvider, asyncWaiters);
+                config,
+                coreStreams,
+                timerStreams,
+                metadataCache,
+                contextKey,
+                coreStoreProvider,
+                asyncWaiters,
+                scheduledTaskCounts);
 
         // Health Server Setup
         this.healthService = new HealthService(

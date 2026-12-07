@@ -25,6 +25,7 @@ import io.littlehorse.sdk.common.proto.ServerACLs;
 import io.littlehorse.server.monitoring.metrics.CommandProcessorMetrics;
 import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.storeinternals.MetadataManager;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
 import io.littlehorse.server.streams.stores.TenantScopedStore;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
@@ -34,6 +35,7 @@ import io.littlehorse.server.streams.topology.core.CoreStoreProvider;
 import io.littlehorse.server.streams.topology.core.RequestExecutionContext;
 import io.littlehorse.server.streams.topology.core.processors.CommandProcessor;
 import io.littlehorse.server.streams.topology.core.processors.MetadataProcessor;
+import io.littlehorse.server.streams.topology.core.processors.TimerCommandProcessor;
 import io.littlehorse.server.streams.util.AsyncWaiters;
 import io.littlehorse.server.streams.util.HeadersUtil;
 import io.littlehorse.server.streams.util.MetadataCache;
@@ -76,6 +78,7 @@ public abstract class AbstractCommandProcessorTest {
     private KeyValueStore<String, Bytes> coreStore;
     private KeyValueStore<String, Bytes> globalStore;
     private CommandProcessor processor;
+    private TimerCommandProcessor timerProcessor;
     private KeyValueStore<String, Bytes> metadataStore;
     private MetadataProcessor metadataProcessor;
 
@@ -93,6 +96,7 @@ public abstract class AbstractCommandProcessorTest {
         when(storeProvider.nativeCoreStore(anyInt())).thenReturn(coreStore);
         when(storeProvider.getNativeGlobalStore()).thenReturn(globalStore);
         when(server.getCoreStoreProvider()).thenReturn(storeProvider);
+        when(server.scheduledTaskCounts()).thenReturn(new ScheduledTaskCounts());
 
         MetadataManager metadata = metadataWriter();
         metadata.put(new TenantModel(tenantId));
@@ -131,6 +135,20 @@ public abstract class AbstractCommandProcessorTest {
     /** Delivers the original forwarded command without waiting for a broker or timer. */
     protected final void executeForwardedCommand(ForwardedCommand forwarded) {
         process(forwarded.partitionKey(), forwarded.command());
+    }
+
+    protected final void executeTimerCommand(ForwardedCommand forwarded) {
+        if (timerProcessor == null) {
+            timerProcessor = new TimerCommandProcessor(
+                    config, server, metadataCache, taskQueueManager, responses, mock(CommandProcessorMetrics.class));
+            timerProcessor.init(streamsContext);
+        }
+        Command command = forwarded.command();
+        timerProcessor.process(new Record<>(
+                forwarded.partitionKey(),
+                command,
+                LHUtil.fromProtoTs(command.getTime()).getTime(),
+                HeadersUtil.metadataHeadersFor(tenantId, principalId)));
     }
 
     /** Returns an immutable snapshot of the commands forwarded by the last core command. */

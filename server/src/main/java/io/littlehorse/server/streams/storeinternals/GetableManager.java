@@ -7,13 +7,16 @@ import io.littlehorse.common.model.CoreOutputTopicGetable;
 import io.littlehorse.common.model.corecommand.CommandModel;
 import io.littlehorse.common.model.getable.CoreObjectId;
 import io.littlehorse.common.model.getable.core.externalevent.ExternalEventModel;
+import io.littlehorse.common.model.getable.core.taskrun.TaskRunModel;
 import io.littlehorse.common.model.getable.core.wfrun.WfRunModel;
 import io.littlehorse.common.model.getable.objectId.ExternalEventIdModel;
+import io.littlehorse.common.model.getable.objectId.TaskRunIdModel;
 import io.littlehorse.common.model.getable.objectId.WfRunIdModel;
 import io.littlehorse.common.model.metadatacommand.OutputTopicConfigModel;
 import io.littlehorse.common.model.outputtopic.OutputTopicRecordModel;
 import io.littlehorse.common.proto.StoreableType;
 import io.littlehorse.sdk.common.proto.LHStatus;
+import io.littlehorse.sdk.common.proto.TaskRun;
 import io.littlehorse.server.streams.store.StoredGetable;
 import io.littlehorse.server.streams.stores.TenantScopedStore;
 import io.littlehorse.server.streams.topology.core.CommandProcessorOutput;
@@ -223,6 +226,9 @@ public class GetableManager extends ReadOnlyGetableManager {
             String storeableKey, GetableToStore<U, T> entity) {
         if (entity.containsUpdate()) {
             T getable = entity.getObjectToStore();
+            if (getable instanceof TaskRunModel taskRun) {
+                ctx.updateScheduledTaskCounts(taskRun.getId(), (TaskRun) entity.getPreviouslyStoredProto(), taskRun);
+            }
             store.put(new StoredGetable<>(getable));
             tagStorageManager.store(getable.getIndexEntries(), entity.getTagsPresentBeforeUpdate());
 
@@ -236,6 +242,10 @@ public class GetableManager extends ReadOnlyGetableManager {
                 }
             }
         } else if (entity.isDeletion()) {
+            if (entity.getPreviouslyStoredProto() instanceof TaskRun previous) {
+                ctx.updateScheduledTaskCounts(
+                        TaskRunIdModel.fromProto(previous.getId(), TaskRunIdModel.class, ctx), previous, null);
+            }
             // Do a deletion!
             store.delete(storeableKey, StoreableType.STORED_GETABLE);
             tagStorageManager.store(List.of(), entity.getTagsPresentBeforeUpdate());

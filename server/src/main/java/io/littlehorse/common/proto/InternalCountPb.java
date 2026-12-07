@@ -45,6 +45,7 @@ private static final long serialVersionUID = 0L;
             io.littlehorse.common.proto.InternalCountPb.class, io.littlehorse.common.proto.InternalCountPb.Builder.class);
   }
 
+  private int bitField0_;
   public static final int OBJECT_TYPE_FIELD_NUMBER = 1;
   private int objectType_ = 0;
   /**
@@ -102,6 +103,25 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int SCHEDULED_TASK_PARTITION_FIELD_NUMBER = 3;
+  private int scheduledTaskPartition_ = 0;
+  /**
+   * <code>optional int32 scheduled_task_partition = 3;</code>
+   * @return Whether the scheduledTaskPartition field is set.
+   */
+  @java.lang.Override
+  public boolean hasScheduledTaskPartition() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <code>optional int32 scheduled_task_partition = 3;</code>
+   * @return The scheduledTaskPartition.
+   */
+  @java.lang.Override
+  public int getScheduledTaskPartition() {
+    return scheduledTaskPartition_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -122,6 +142,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(partitionKey_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, partitionKey_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeInt32(3, scheduledTaskPartition_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -137,6 +160,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(partitionKey_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(2, partitionKey_);
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(3, scheduledTaskPartition_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -156,6 +183,11 @@ private static final long serialVersionUID = 0L;
     if (objectType_ != other.objectType_) return false;
     if (!getPartitionKey()
         .equals(other.getPartitionKey())) return false;
+    if (hasScheduledTaskPartition() != other.hasScheduledTaskPartition()) return false;
+    if (hasScheduledTaskPartition()) {
+      if (getScheduledTaskPartition()
+          != other.getScheduledTaskPartition()) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -171,6 +203,10 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + objectType_;
     hash = (37 * hash) + PARTITION_KEY_FIELD_NUMBER;
     hash = (53 * hash) + getPartitionKey().hashCode();
+    if (hasScheduledTaskPartition()) {
+      hash = (37 * hash) + SCHEDULED_TASK_PARTITION_FIELD_NUMBER;
+      hash = (53 * hash) + getScheduledTaskPartition();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -304,6 +340,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       objectType_ = 0;
       partitionKey_ = "";
+      scheduledTaskPartition_ = 0;
       return this;
     }
 
@@ -343,6 +380,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000002) != 0)) {
         result.partitionKey_ = partitionKey_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        result.scheduledTaskPartition_ = scheduledTaskPartition_;
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -364,6 +407,9 @@ private static final long serialVersionUID = 0L;
         partitionKey_ = other.partitionKey_;
         bitField0_ |= 0x00000002;
         onChanged();
+      }
+      if (other.hasScheduledTaskPartition()) {
+        setScheduledTaskPartition(other.getScheduledTaskPartition());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -401,6 +447,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 18
+            case 24: {
+              scheduledTaskPartition_ = input.readInt32();
+              bitField0_ |= 0x00000004;
+              break;
+            } // case 24
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -537,6 +588,46 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       partitionKey_ = value;
       bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+
+    private int scheduledTaskPartition_ ;
+    /**
+     * <code>optional int32 scheduled_task_partition = 3;</code>
+     * @return Whether the scheduledTaskPartition field is set.
+     */
+    @java.lang.Override
+    public boolean hasScheduledTaskPartition() {
+      return ((bitField0_ & 0x00000004) != 0);
+    }
+    /**
+     * <code>optional int32 scheduled_task_partition = 3;</code>
+     * @return The scheduledTaskPartition.
+     */
+    @java.lang.Override
+    public int getScheduledTaskPartition() {
+      return scheduledTaskPartition_;
+    }
+    /**
+     * <code>optional int32 scheduled_task_partition = 3;</code>
+     * @param value The scheduledTaskPartition to set.
+     * @return This builder for chaining.
+     */
+    public Builder setScheduledTaskPartition(int value) {
+
+      scheduledTaskPartition_ = value;
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional int32 scheduled_task_partition = 3;</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearScheduledTaskPartition() {
+      bitField0_ = (bitField0_ & ~0x00000004);
+      scheduledTaskPartition_ = 0;
       onChanged();
       return this;
     }

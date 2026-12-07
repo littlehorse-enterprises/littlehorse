@@ -15,4 +15,15 @@ public interface InternalCountResponseOrBuilder extends
    * @return The count.
    */
   long getCount();
+
+  /**
+   * <code>optional int32 scheduled_task_partition = 2;</code>
+   * @return Whether the scheduledTaskPartition field is set.
+   */
+  boolean hasScheduledTaskPartition();
+  /**
+   * <code>optional int32 scheduled_task_partition = 2;</code>
+   * @return The scheduledTaskPartition.
+   */
+  int getScheduledTaskPartition();
 }

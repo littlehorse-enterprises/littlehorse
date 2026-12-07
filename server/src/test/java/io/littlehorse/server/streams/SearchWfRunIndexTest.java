@@ -82,7 +82,7 @@ class SearchWfRunIndexTest {
         when(thread.activeTasks()).thenReturn(Set.of(task));
         when(streams.metadataForLocalThreads()).thenReturn(Set.of(thread));
         when(streams.store(any())).thenReturn(ctx.getCoreNativeStore());
-        backend = new BackendInternalComms(config, streams, null, ctx.getMetadataCache(), contextKey, null, null);
+        backend = new BackendInternalComms(config, streams, null, ctx.getMetadataCache(), contextKey, null, null, null);
         previous = Context.current().withValue(contextKey, ctx).attach();
     }
 

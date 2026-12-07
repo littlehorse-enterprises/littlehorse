@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,41 +12,24 @@ import static org.mockito.Mockito.when;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 import io.littlehorse.common.LHServerConfig;
-import io.littlehorse.common.model.CountedTagModel;
 import io.littlehorse.common.model.LHTimer;
 import io.littlehorse.common.model.PartitionCountedTagModel;
-import io.littlehorse.common.model.corecommand.subcommand.UpdateCountedTagModel;
 import io.littlehorse.common.model.getable.objectId.TenantIdModel;
 import io.littlehorse.common.proto.Command;
-import io.littlehorse.common.proto.GetableClassEnum;
-import io.littlehorse.common.proto.TagStorageType;
-import io.littlehorse.sdk.common.proto.TaskStatus;
-import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.store.InMemoryKeyValueIterator;
 import io.littlehorse.server.streams.store.LHKeyValueIterator;
 import io.littlehorse.server.streams.storeinternals.MetricsHintModel;
-import io.littlehorse.server.streams.storeinternals.TagStorageManager;
-import io.littlehorse.server.streams.storeinternals.index.Attribute;
-import io.littlehorse.server.streams.storeinternals.index.Tag;
-import io.littlehorse.server.streams.storeinternals.index.TagsCache;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
 import io.littlehorse.server.streams.stores.PartitionLocalBuffer;
-import io.littlehorse.server.streams.stores.TenantScopedStore;
-import io.littlehorse.server.streams.topology.core.BackgroundContext;
 import io.littlehorse.server.streams.topology.core.CommandProcessorOutput;
-import io.littlehorse.server.streams.topology.core.CoreProcessorContext;
 import io.littlehorse.server.streams.topology.core.ExecutionContext;
 import io.littlehorse.server.streams.util.HeadersUtil;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.common.utils.Bytes;
 import org.apache.kafka.streams.KeyValue;
-import org.apache.kafka.streams.processor.api.MockProcessorContext;
 import org.apache.kafka.streams.processor.api.ProcessorContext;
 import org.apache.kafka.streams.processor.api.Record;
-import org.apache.kafka.streams.state.KeyValueStore;
-import org.apache.kafka.streams.state.Stores;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -196,91 +178,6 @@ public class PartitionDrainSchedulerCountedTagTest {
         assertThat(HeadersUtil.tenantIdFromMetadata(record.headers()).getId()).isEqualTo(TENANT_ID);
 
         assertForwardedCountedTag(record, "my-attribute", 42);
-    }
-
-    @Test
-    void shouldCountTimerScheduledTaskAfterAnotherTaskIsClaimed() throws InvalidProtocolBufferException {
-        when(config.getCoreCmdTopicName()).thenReturn(CORE_CMD_TOPIC);
-        var output = new MockProcessorContext<String, CommandProcessorOutput>();
-        var nativeStore = Stores.keyValueStoreBuilder(
-                        Stores.inMemoryKeyValueStore(ServerTopology.CORE_STORE), Serdes.String(), Serdes.Bytes())
-                .withLoggingDisabled()
-                .build();
-        nativeStore.init(output.getStateStoreContext(), nativeStore);
-        try {
-            var tenant = new TenantIdModel(TENANT_ID);
-            var background = new BackgroundContext();
-            var partitionStore = ClusterScopedStore.newInstance(nativeStore, background);
-            var tenantStore = TenantScopedStore.newInstance(nativeStore, tenant, background);
-            var regularContext = countedTagContext(nativeStore, tenant, countedTags);
-            // The timer processor writes to the same store but has its own accumulator.
-            var timerContext = countedTagContext(nativeStore, tenant, new PartitionLocalBuffer<>());
-            var regularTags = new TagStorageManager(tenantStore, output, regularContext);
-            var timerTags = new TagStorageManager(tenantStore, output, timerContext);
-            when(regularContext.getCoreStore()).thenReturn(tenantStore);
-            var drain = new PartitionDrainScheduler(metricWindows, countedTags, config, output, () -> false);
-            drain.punctuate(partitionStore);
-
-            Tag taskA = scheduledTaskTag("run-a");
-            Tag taskB = scheduledTaskTag("run-b");
-            String countKey = taskA.getAttributeString();
-
-            regularTags.store(List.of(taskA), new TagsCache());
-            drain.punctuate(partitionStore);
-            applyCountUpdates(output, regularContext);
-            long afterQueuingA =
-                    tenantStore.get(countKey, CountedTagModel.class).getCount();
-
-            regularTags.store(List.of(), new TagsCache(List.of(taskA)));
-            timerTags.store(List.of(taskB), new TagsCache());
-            drain.punctuate(partitionStore);
-            applyCountUpdates(output, regularContext);
-            long afterQueuingB =
-                    tenantStore.get(countKey, CountedTagModel.class).getCount();
-
-            regularTags.store(List.of(), new TagsCache(List.of(taskB)));
-            drain.punctuate(partitionStore);
-            applyCountUpdates(output, regularContext);
-            long afterClaimingB =
-                    tenantStore.get(countKey, CountedTagModel.class).getCount();
-
-            assertThat(List.of(afterQueuingA, afterQueuingB, afterClaimingB)).containsExactly(1L, 1L, 0L);
-        } finally {
-            nativeStore.close();
-        }
-    }
-
-    private CoreProcessorContext countedTagContext(
-            KeyValueStore<String, Bytes> nativeStore,
-            TenantIdModel tenant,
-            PartitionLocalBuffer<PartitionCountedTagModel> buffer) {
-        var context = mock(CoreProcessorContext.class, Answers.RETURNS_DEEP_STUBS);
-        when(context.nativeCoreStore()).thenReturn(nativeStore);
-        when(context.authorization().tenantId()).thenReturn(tenant);
-        when(context.getCountedTagsAccumulator()).thenReturn(buffer);
-        return context;
-    }
-
-    private Tag scheduledTaskTag(String runId) {
-        var tag = new Tag(
-                TagStorageType.COUNTED,
-                GetableClassEnum.TASK_RUN,
-                List.of(
-                        new Attribute("scheduled", TaskStatus.TASK_SCHEDULED.toString()),
-                        new Attribute("taskDefName", "test-task")));
-        tag.setDescribedObjectId(runId);
-        return tag;
-    }
-
-    private void applyCountUpdates(
-            MockProcessorContext<String, CommandProcessorOutput> output, CoreProcessorContext aggregateContext)
-            throws InvalidProtocolBufferException {
-        for (var forwarded : output.forwarded()) {
-            var timer = (LHTimer) forwarded.record().value().getPayload();
-            var update = Command.parseFrom(timer.getPayload()).getUpdateCountedTag();
-            new UpdateCountedTagModel(update.getAttributeString(), update.getCount()).process(aggregateContext, config);
-        }
-        output.resetForwards();
     }
 
     /**
