@@ -1,5 +1,7 @@
 //! Spawns a child thread with an input, waits for it, and returns the variable it set.
-use littlehorse::{ClientConfig, Workflow, proto::WaitForThreadsStrategy, worker::Worker};
+use littlehorse::{
+    ClientConfig, Workflow, proto::WaitForThreadsStrategy, task, worker::TaskFailure,
+};
 use std::{collections::HashMap, path::PathBuf};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -21,10 +23,9 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-child-greet", |name: String, _| async move {
-        Ok(format!("Hello from child, {name}!"))
-    })
+#[task("rust-child-greet")]
+async fn greet(name: String) -> Result<String, TaskFailure> {
+    Ok(format!("Hello from child, {name}!"))
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -42,13 +43,10 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "name")
-        .await?;
+    greet::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-child-wf. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [greet::worker()]).await?;
     Ok(())
 }

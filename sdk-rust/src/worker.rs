@@ -703,7 +703,7 @@ pub async fn start(
                 shutdown.send_replace(true);
             }
             next = running.join_next() => {
-                let Some(outcome) = next else { return result };
+                let Some(outcome) = next else { return result }; // Break out of the loop when everything is finished.
                 if let Err(error) = outcome.map_err(WorkerError::from).and_then(|worker| worker) {
                     shutdown.send_replace(true);
                     if result.is_ok() {

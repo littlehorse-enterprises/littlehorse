@@ -2,7 +2,8 @@
 use littlehorse::{
     ClientConfig, LittleHorseValue, Workflow,
     proto::{PutExternalEventDefRequest, ReturnType},
-    worker::Worker,
+    task,
+    worker::TaskFailure,
 };
 use std::path::PathBuf;
 
@@ -16,10 +17,9 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-event-greet", |name: String, _| async move {
-        Ok(format!("Hello, {name}!"))
-    })
+#[task("rust-event-greet")]
+async fn greet(name: String) -> Result<String, TaskFailure> {
+    Ok(format!("Hello, {name}!"))
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -46,13 +46,10 @@ async fn main() -> Result<(), Error> {
             ..Default::default()
         })
         .await?;
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "name")
-        .await?;
+    greet::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-external-event. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [greet::worker()]).await?;
     Ok(())
 }

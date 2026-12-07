@@ -1,5 +1,5 @@
 //! Extracts JSON paths from a JSON object variable and passes them to two tasks.
-use littlehorse::{ClientConfig, Expression, Workflow, to_value, worker::Worker};
+use littlehorse::{ClientConfig, Expression, Workflow, task, to_value, worker::TaskFailure};
 use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -9,33 +9,31 @@ fn workflow() -> Result<Workflow, Error> {
         to_value(&serde_json::json!({"name":"Ada","car":{"brand":"Toyota","model":"Camry"}}))?;
     Ok(Workflow::define("rust-json", |wf| {
         let person = wf.declare_json_obj("person").default_value(person);
-        wf.execute("rust-json-greet", [person.json_path("$.name")]);
+        wf.execute("rust-json-greet", person.json_path("$.name"));
         let car = wf.execute(
             "rust-json-car",
-            [Expression::format(
+            Expression::format(
                 "You drive a {0} {1}.",
                 [
                     person.json_path("$.car.brand"),
                     person.json_path("$.car.model"),
                 ],
-            )],
+            ),
         );
         wf.return_value(&car);
     })?)
 }
 
-fn greet_worker() -> Worker {
-    Worker::typed("rust-json-greet", |name: String, _| async move {
-        println!("Hello, {name}!");
-        Ok(name)
-    })
+#[task("rust-json-greet")]
+async fn greet(name: String) -> Result<String, TaskFailure> {
+    println!("Hello, {name}!");
+    Ok(name)
 }
 
-fn car_worker() -> Worker {
-    Worker::typed("rust-json-car", |description: String, _| async move {
-        println!("{description}");
-        Ok(description)
-    })
+#[task("rust-json-car")]
+async fn car(description: String) -> Result<String, TaskFailure> {
+    println!("{description}");
+    Ok(description)
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -53,16 +51,11 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let greet = greet_worker();
-    let car = car_worker();
-    greet
-        .register_typed::<String, String>(&mut client, "name")
-        .await?;
-    car.register_typed::<String, String>(&mut client, "description")
-        .await?;
+    greet::register(&mut client).await?;
+    car::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-json. Press Ctrl-C to stop the workers.");
 
-    littlehorse::worker::start(config, [greet, car]).await?;
+    littlehorse::worker::start(config, [greet::worker(), car::worker()]).await?;
     Ok(())
 }

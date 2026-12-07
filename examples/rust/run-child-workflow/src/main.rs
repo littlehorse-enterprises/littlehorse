@@ -1,5 +1,5 @@
 //! Registers a separate child WfSpec, invokes it from a parent, and returns its result.
-use littlehorse::{ClientConfig, Workflow, worker::Worker};
+use littlehorse::{ClientConfig, Workflow, task, worker::TaskFailure};
 use std::{collections::HashMap, path::PathBuf};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -28,10 +28,9 @@ fn parent_workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-child-workflow-greet", |name: String, _| async move {
-        Ok(format!("Hello from child workflow, {name}!"))
-    })
+#[task("rust-child-workflow-greet")]
+async fn greet(name: String) -> Result<String, TaskFailure> {
+    Ok(format!("Hello from child workflow, {name}!"))
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -49,15 +48,12 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "name")
-        .await?;
+    greet::register(&mut client).await?;
     // Register the child first so the parent can reference it.
     child_workflow()?.register(&mut client).await?;
     parent_workflow()?.register(&mut client).await?;
     println!("Registered rust-run-child-workflow. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [greet::worker()]).await?;
     Ok(())
 }

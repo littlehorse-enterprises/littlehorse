@@ -1,5 +1,5 @@
 //! Recommends a donut below 10 donuts and a salad otherwise, using a workflow if/else.
-use littlehorse::{ClientConfig, Workflow, worker::Worker};
+use littlehorse::{ClientConfig, Workflow, task, worker::TaskFailure};
 use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -19,14 +19,10 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed(
-        "rust-conditionals-recommend",
-        |message: String, _| async move {
-            println!("{message}");
-            Ok(message)
-        },
-    )
+#[task("rust-conditionals-recommend")]
+async fn recommend(message: String) -> Result<String, TaskFailure> {
+    println!("{message}");
+    Ok(message)
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -44,13 +40,10 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "message")
-        .await?;
+    recommend::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-conditionals. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [recommend::worker()]).await?;
     Ok(())
 }

@@ -1,6 +1,6 @@
 //! Derives nested StructDefs, looks up a vehicle owner, and passes the typed result
 //! to a second task.
-use littlehorse::{ClientConfig, LittleHorseValue, Workflow, worker::Worker};
+use littlehorse::{ClientConfig, LittleHorseValue, Workflow, task, worker::TaskFailure};
 use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -42,26 +42,24 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn owner_worker() -> Worker {
-    Worker::typed("rust-ticket-owner", |ticket: ParkingTicket, _| async move {
-        println!("Looking up {}", ticket.license_plate);
-        Ok(Person {
-            name: "Obi-Wan Kenobi".into(),
-            address: Address {
-                city: "Anchorhead".into(),
-            },
-        })
+#[task("rust-ticket-owner")]
+async fn owner(ticket: ParkingTicket) -> Result<Person, TaskFailure> {
+    println!("Looking up {}", ticket.license_plate);
+    Ok(Person {
+        name: "Obi-Wan Kenobi".into(),
+        address: Address {
+            city: "Anchorhead".into(),
+        },
     })
 }
 
-fn mail_worker() -> Worker {
-    Worker::typed("rust-mail-ticket", |person: Person, _| async move {
-        // Simulated mail operation using synthetic example data.
-        Ok(format!(
-            "Ticket sent to {} in {}",
-            person.name, person.address.city
-        ))
-    })
+#[task("rust-mail-ticket")]
+async fn mail(person: Person) -> Result<String, TaskFailure> {
+    // Simulated mail operation using synthetic example data.
+    Ok(format!(
+        "Ticket sent to {} in {}",
+        person.name, person.address.city
+    ))
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -79,17 +77,12 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    // register_typed also registers the StructDefs each task uses.
-    let owner = owner_worker();
-    let mail = mail_worker();
-    owner
-        .register_typed::<ParkingTicket, Person>(&mut client, "ticket")
-        .await?;
-    mail.register_typed::<Person, String>(&mut client, "person")
-        .await?;
+    // Generated registration also registers the StructDefs each task uses.
+    owner::register(&mut client).await?;
+    mail::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-struct-def. Press Ctrl-C to stop the workers.");
 
-    littlehorse::worker::start(config, [owner, mail]).await?;
+    littlehorse::worker::start(config, [owner::worker(), mail::worker()]).await?;
     Ok(())
 }

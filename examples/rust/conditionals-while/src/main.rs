@@ -1,5 +1,5 @@
 //! Eats donuts in a workflow loop until the counter reaches zero.
-use littlehorse::{ClientConfig, Workflow, proto::VariableMutationType, worker::Worker};
+use littlehorse::{ClientConfig, Workflow, proto::VariableMutationType, task, worker::TaskFailure};
 use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -15,11 +15,10 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-eating-donut", |remaining: i64, _| async move {
-        println!("Donuts left: {remaining}");
-        Ok(remaining)
-    })
+#[task("rust-eating-donut")]
+async fn eat_donut(remaining: i64) -> Result<i64, TaskFailure> {
+    println!("Donuts left: {remaining}");
+    Ok(remaining)
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -37,13 +36,10 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let worker = worker();
-    worker
-        .register_typed::<i64, i64>(&mut client, "remaining")
-        .await?;
+    eat_donut::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-conditionals-while. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [eat_donut::worker()]).await?;
     Ok(())
 }

@@ -2,7 +2,8 @@
 use littlehorse::{
     ClientConfig, LittleHorseValue, Workflow,
     proto::{PutExternalEventDefRequest, ReturnType, VariableMutationType},
-    worker::Worker,
+    task,
+    worker::TaskFailure,
 };
 use std::path::PathBuf;
 
@@ -21,11 +22,10 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-interrupt-notify", |message: String, _| async move {
-        println!("{message}");
-        Ok(message)
-    })
+#[task("rust-interrupt-notify")]
+async fn notify(message: String) -> Result<String, TaskFailure> {
+    println!("{message}");
+    Ok(message)
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -57,13 +57,10 @@ async fn main() -> Result<(), Error> {
             })
             .await?;
     }
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "message")
-        .await?;
+    notify::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-interrupt-handler. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [notify::worker()]).await?;
     Ok(())
 }

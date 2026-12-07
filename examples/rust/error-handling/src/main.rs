@@ -2,7 +2,8 @@
 use littlehorse::{
     ClientConfig, Workflow,
     proto::{LhErrorType, LhTaskException},
-    worker::{TaskFailure, Worker},
+    task,
+    worker::TaskFailure,
 };
 use std::path::PathBuf;
 
@@ -23,18 +24,17 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed::<String, String, _, _>("rust-fail-task", |kind: String, _| async move {
-        if kind == "business" {
-            Err(TaskFailure::Exception(Box::new(LhTaskException {
-                name: "declined".into(),
-                message: "simulated business rejection".into(),
-                ..Default::default()
-            })))
-        } else {
-            Err(TaskFailure::Error("simulated technical failure".into()))
-        }
-    })
+#[task("rust-fail-task")]
+async fn fail_task(kind: String) -> Result<String, TaskFailure> {
+    if kind == "business" {
+        Err(TaskFailure::Exception(Box::new(LhTaskException {
+            name: "declined".into(),
+            message: "simulated business rejection".into(),
+            ..Default::default()
+        })))
+    } else {
+        Err(TaskFailure::Error("simulated technical failure".into()))
+    }
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -52,13 +52,10 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "kind")
-        .await?;
+    fail_task::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-error-handling. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [fail_task::worker()]).await?;
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! A minimal greeting workflow:
 //! 1. Declare a "name" variable of type String.
 //! 2. Pass that variable into the "rust-basic-greet" task and return its output.
-use littlehorse::{ClientConfig, Workflow, worker::Worker};
+use littlehorse::{ClientConfig, Workflow, task, worker::TaskFailure};
 use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -14,13 +14,11 @@ fn workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     })
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-basic-greet", |name: String, context| async move {
-        let greeting = format!("Hello, {name}!");
-        context.log(&greeting);
-        println!("{greeting}");
-        Ok(greeting)
-    })
+#[task("rust-basic-greet")]
+async fn greet(name: String) -> Result<String, TaskFailure> {
+    let greeting = format!("Hello, {name}!");
+    println!("{greeting}");
+    Ok(greeting)
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -38,13 +36,10 @@ async fn main() -> Result<(), Error> {
     let config = config()?;
     let mut client = config.clone().connect().await?;
 
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "name")
-        .await?;
+    greet::register(&mut client).await?;
     workflow()?.register(&mut client).await?;
     println!("Registered rust-basic. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [greet::worker()]).await?;
     Ok(())
 }

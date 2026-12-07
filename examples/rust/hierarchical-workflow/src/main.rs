@@ -3,7 +3,8 @@
 use littlehorse::{
     ClientConfig, LittleHorseValue, Workflow,
     proto::{PutExternalEventDefRequest, ReturnType, WfRunVariableAccessLevel},
-    worker::Worker,
+    task,
+    worker::TaskFailure,
 };
 use std::path::PathBuf;
 
@@ -31,10 +32,9 @@ fn child_workflow() -> Result<Workflow, littlehorse::WorkflowError> {
     .parent("rust-hierarchical-workflow", 0))
 }
 
-fn worker() -> Worker {
-    Worker::typed("rust-hierarchy-greet", |name: String, _| async move {
-        Ok(format!("Hello, {name}!"))
-    })
+#[task("rust-hierarchy-greet")]
+async fn greet(name: String) -> Result<String, TaskFailure> {
+    Ok(format!("Hello, {name}!"))
 }
 
 fn config() -> Result<ClientConfig, Error> {
@@ -61,15 +61,12 @@ async fn main() -> Result<(), Error> {
             ..Default::default()
         })
         .await?;
-    let worker = worker();
-    worker
-        .register_typed::<String, String>(&mut client, "name")
-        .await?;
+    greet::register(&mut client).await?;
     // Register the parent first; the child inherits its public variable.
     parent_workflow()?.register(&mut client).await?;
     child_workflow()?.register(&mut client).await?;
     println!("Registered rust-hierarchical-workflow. Press Ctrl-C to stop the worker.");
 
-    littlehorse::worker::start(config, [worker]).await?;
+    littlehorse::worker::start(config, [greet::worker()]).await?;
     Ok(())
 }
