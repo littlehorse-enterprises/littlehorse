@@ -11,6 +11,7 @@ import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.core.variable.ArrayModel;
 import io.littlehorse.common.model.getable.core.variable.EnumModel;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
+import io.littlehorse.common.model.getable.core.wfrun.VariableAssignerFunc;
 import io.littlehorse.common.model.getable.global.structdef.EnumMemberDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineArrayDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineEnumDefModel;
@@ -279,75 +280,43 @@ class EnumComparisonTest {
                 .isEqualTo(20);
     }
 
-    @Test
-    void expressionValidateSupportsInAndNotInAgainstEnumArrays() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"IN,SOUTH,999,11,true", "IN,NORTH,0,20,false", "NOT_IN,EAST,999,10,false", "NOT_IN,NORTH,0,20,true"})
+    void expressionValidateSupportsInAndNotInAgainstEnumArrays(
+            Comparator comparator, String member, int suppliedBackingValue, int expectedBackingValue, boolean expected)
+            throws Exception {
         ThreadSpecModel threadSpec = directionThreadSpec();
         NodeModel node = mock(NodeModel.class);
         VariableAssignment directionsVar = buildVarOperand("directions");
         InlineEnumDefModel directionEnum = directionEnumType();
         TypeDefinitionModel directionType = new TypeDefinitionModel(directionEnum);
         VariableValueModel directionsArray = buildValidatedEnumArray(List.of("EAST", "SOUTH"), directionType);
+        VariableAssignerFunc variableResolver =
+                assn -> assn.getRhsSourceType() == VariableAssignment.SourceCase.VARIABLE_NAME
+                        ? directionsArray
+                        : assn.getRhsLiteralValue();
 
-        VariableAssignment forgedSouth = buildEnumLiteralOperand("SOUTH", 999);
-        VariableAssignment.Expression inPresentProto = VariableAssignment.Expression.newBuilder()
-                .setLhs(forgedSouth)
+        VariableAssignment literalOperand = buildEnumLiteralOperand(member, suppliedBackingValue);
+        VariableAssignment.Expression exprProto = VariableAssignment.Expression.newBuilder()
+                .setLhs(literalOperand)
                 .setRhs(directionsVar)
-                .setComparator(Comparator.IN)
+                .setComparator(comparator)
                 .build();
-        ExpressionModel inPresentExpr = LHSerializable.fromProto(inPresentProto, ExpressionModel.class, null);
-        inPresentExpr.validate(node, null, threadSpec);
-        assertThat(inPresentExpr.getLhs().getRhsLiteralValue().getEnumValue().getBackingValue())
-                .isEqualTo(11);
-        assertThat(inPresentExpr.isSatisfied(
-                        assn -> assn.getRhsSourceType() == VariableAssignment.SourceCase.VARIABLE_NAME
-                                ? directionsArray
-                                : assn.getRhsLiteralValue()))
-                .isTrue();
+        ExpressionModel expression = LHSerializable.fromProto(exprProto, ExpressionModel.class, null);
+        expression.validate(node, null, threadSpec);
 
-        VariableAssignment literalNorth = buildEnumLiteralOperand("NORTH");
-        VariableAssignment.Expression inAbsentProto = VariableAssignment.Expression.newBuilder()
-                .setLhs(literalNorth)
-                .setRhs(directionsVar)
-                .setComparator(Comparator.IN)
-                .build();
-        ExpressionModel inAbsentExpr = LHSerializable.fromProto(inAbsentProto, ExpressionModel.class, null);
-        inAbsentExpr.validate(node, null, threadSpec);
-        assertThat(inAbsentExpr.isSatisfied(
-                        assn -> assn.getRhsSourceType() == VariableAssignment.SourceCase.VARIABLE_NAME
-                                ? directionsArray
-                                : assn.getRhsLiteralValue()))
-                .isFalse();
+        assertThat(expression.getLhs().getRhsLiteralValue().getEnumValue().getBackingValue())
+                .isEqualTo(expectedBackingValue);
+        assertThat(expression.isSatisfied(variableResolver)).isEqualTo(expected);
+    }
 
-        VariableAssignment literalEast = buildEnumLiteralOperand("EAST");
-        VariableAssignment.Expression notInPresentProto = VariableAssignment.Expression.newBuilder()
-                .setLhs(literalEast)
-                .setRhs(directionsVar)
-                .setComparator(Comparator.NOT_IN)
-                .build();
-        ExpressionModel notInPresentExpr = LHSerializable.fromProto(notInPresentProto, ExpressionModel.class, null);
-        notInPresentExpr.validate(node, null, threadSpec);
-        assertThat(notInPresentExpr.getLhs().getRhsLiteralValue().getEnumValue().getBackingValue())
-                .isEqualTo(10);
-        assertThat(notInPresentExpr.isSatisfied(
-                        assn -> assn.getRhsSourceType() == VariableAssignment.SourceCase.VARIABLE_NAME
-                                ? directionsArray
-                                : assn.getRhsLiteralValue()))
-                .isFalse();
-
-        VariableAssignment.Expression notInAbsentProto = VariableAssignment.Expression.newBuilder()
-                .setLhs(literalNorth)
-                .setRhs(directionsVar)
-                .setComparator(Comparator.NOT_IN)
-                .build();
-        ExpressionModel notInAbsentExpr = LHSerializable.fromProto(notInAbsentProto, ExpressionModel.class, null);
-        notInAbsentExpr.validate(node, null, threadSpec);
-        assertThat(notInAbsentExpr.isSatisfied(
-                        assn -> assn.getRhsSourceType() == VariableAssignment.SourceCase.VARIABLE_NAME
-                                ? directionsArray
-                                : assn.getRhsLiteralValue()))
-                .isTrue();
-
+    @Test
+    void expressionValidateRejectsUnknownEnumMemberInArrayMembership() {
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+        VariableAssignment directionsVar = buildVarOperand("directions");
         VariableAssignment unknownLiteral = buildEnumLiteralOperand("UNKNOWN");
+
         VariableAssignment.Expression badInProto = VariableAssignment.Expression.newBuilder()
                 .setLhs(unknownLiteral)
                 .setRhs(directionsVar)
@@ -502,6 +471,138 @@ class EnumComparisonTest {
                 proto.toBuilder().setRhsAssignment(unknownLiteral).build();
         VariableMutationModel badMutation = VariableMutationModel.fromProto(badProto, null);
         assertThatThrownBy(() -> badMutation.validate(node, null, threadSpec))
+                .isInstanceOf(InvalidMutationException.class);
+    }
+
+    @Test
+    void expressionValidateHydratesEnumComparisonsInsideAndOr() throws Exception {
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+        VariableAssignment directionVar = buildVarOperand("direction");
+        VariableAssignment literalEast = buildEnumLiteralOperand("EAST");
+        VariableAssignment.Expression innerProto = VariableAssignment.Expression.newBuilder()
+                .setLhs(directionVar)
+                .setRhs(literalEast)
+                .setComparator(Comparator.GREATER_THAN)
+                .build();
+        VariableAssignment innerOperand =
+                VariableAssignment.newBuilder().setExpression(innerProto).build();
+        VariableValue trueValue = VariableValue.newBuilder().setBool(true).build();
+        VariableAssignment trueOperand =
+                VariableAssignment.newBuilder().setLiteralValue(trueValue).build();
+
+        VariableAssignment.Expression andProto = VariableAssignment.Expression.newBuilder()
+                .setLhs(innerOperand)
+                .setRhs(trueOperand)
+                .setMutationType(VariableMutationType.AND)
+                .build();
+        ExpressionModel andExpr = LHSerializable.fromProto(andProto, ExpressionModel.class, null);
+        andExpr.validate(node, null, threadSpec);
+
+        ExpressionModel validatedInner = andExpr.getLhs().getExpression();
+        assertThat(validatedInner.getRhs().getRhsLiteralValue().getEnumValue().getBackingValue())
+                .isEqualTo(10);
+    }
+
+    @Test
+    void expressionValidateRejectsInvalidEnumComparisonInsideAndOr() {
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+        VariableAssignment directionVar = buildVarOperand("direction");
+        VariableValue trueValue = VariableValue.newBuilder().setBool(true).build();
+        VariableAssignment trueOperand =
+                VariableAssignment.newBuilder().setLiteralValue(trueValue).build();
+
+        VariableAssignment unknownLiteral = buildEnumLiteralOperand("UNKNOWN");
+        VariableAssignment.Expression badInnerProto = VariableAssignment.Expression.newBuilder()
+                .setLhs(directionVar)
+                .setRhs(unknownLiteral)
+                .setComparator(Comparator.EQUALS)
+                .build();
+        VariableAssignment badInnerOperand =
+                VariableAssignment.newBuilder().setExpression(badInnerProto).build();
+        VariableAssignment.Expression badOrProto = VariableAssignment.Expression.newBuilder()
+                .setLhs(trueOperand)
+                .setRhs(badInnerOperand)
+                .setMutationType(VariableMutationType.OR)
+                .build();
+        ExpressionModel badOrExpr = LHSerializable.fromProto(badOrProto, ExpressionModel.class, null);
+        assertThatThrownBy(() -> badOrExpr.validate(node, null, threadSpec)).isInstanceOf(InvalidEdgeException.class);
+    }
+
+    @Test
+    void comparisonValidateRejectsTwoEnumLiteralsWithoutDeclaredType() {
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+        VariableAssignment unknownA = buildEnumLiteralOperand("UNKNOWN_A", 999);
+        VariableAssignment unknownB = buildEnumLiteralOperand("UNKNOWN_B", 999);
+
+        VariableAssignment.Expression exprProto = VariableAssignment.Expression.newBuilder()
+                .setLhs(unknownA)
+                .setRhs(unknownB)
+                .setComparator(Comparator.EQUALS)
+                .build();
+        ExpressionModel expr = LHSerializable.fromProto(exprProto, ExpressionModel.class, null);
+        assertThatThrownBy(() -> expr.validate(node, null, threadSpec)).isInstanceOf(InvalidEdgeException.class);
+
+        LegacyEdgeCondition legacyProto = LegacyEdgeCondition.newBuilder()
+                .setLeft(unknownA)
+                .setRight(unknownB)
+                .setComparator(Comparator.EQUALS)
+                .build();
+        LegacyEdgeConditionModel legacyCondition = LegacyEdgeConditionModel.fromProto(legacyProto, null);
+        assertThatThrownBy(() -> legacyCondition.validate(node, null, threadSpec))
+                .isInstanceOf(InvalidEdgeException.class);
+    }
+
+    @Test
+    void mutationValidateHydratesEnumLiteralsForArrayExtendAndRemoveIfPresent() throws Exception {
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+
+        VariableAssignment forgedEast = buildEnumLiteralOperand("EAST", 999);
+        VariableMutation extendProto = VariableMutation.newBuilder()
+                .setLhsName("directions")
+                .setOperation(VariableMutationType.EXTEND)
+                .setRhsAssignment(forgedEast)
+                .build();
+        VariableMutationModel extendMutation = VariableMutationModel.fromProto(extendProto, null);
+        extendMutation.validate(node, null, threadSpec);
+        assertThat(extendMutation
+                        .getRhsRhsAssignment()
+                        .getRhsLiteralValue()
+                        .getEnumValue()
+                        .getBackingValue())
+                .isEqualTo(10);
+
+        VariableAssignment forgedSouth = buildEnumLiteralOperand("SOUTH", 999);
+        VariableMutation removeProto = VariableMutation.newBuilder()
+                .setLhsName("directions")
+                .setOperation(VariableMutationType.REMOVE_IF_PRESENT)
+                .setRhsAssignment(forgedSouth)
+                .build();
+        VariableMutationModel removeMutation = VariableMutationModel.fromProto(removeProto, null);
+        removeMutation.validate(node, null, threadSpec);
+        assertThat(removeMutation
+                        .getRhsRhsAssignment()
+                        .getRhsLiteralValue()
+                        .getEnumValue()
+                        .getBackingValue())
+                .isEqualTo(11);
+    }
+
+    @Test
+    void mutationValidateRejectsUnknownEnumLiteralForArrayExtend() {
+        ThreadSpecModel threadSpec = directionThreadSpec();
+        NodeModel node = mock(NodeModel.class);
+        VariableAssignment unknownLiteral = buildEnumLiteralOperand("UNKNOWN");
+        VariableMutation badExtendProto = VariableMutation.newBuilder()
+                .setLhsName("directions")
+                .setOperation(VariableMutationType.EXTEND)
+                .setRhsAssignment(unknownLiteral)
+                .build();
+        VariableMutationModel badExtendMutation = VariableMutationModel.fromProto(badExtendProto, null);
+        assertThatThrownBy(() -> badExtendMutation.validate(node, null, threadSpec))
                 .isInstanceOf(InvalidMutationException.class);
     }
 }
