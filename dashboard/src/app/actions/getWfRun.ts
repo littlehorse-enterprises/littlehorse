@@ -14,7 +14,7 @@ type Props = {
   threadRunNumber?: number
 }
 
-const TASK_RUN_FETCH_CONCURRENCY = 10
+const FETCH_CONCURRENCY = 10
 
 export type ThreadRunWithNodeRuns = ThreadRun & {
   isArchived?: boolean
@@ -36,17 +36,6 @@ export const getWfRun = async ({
 }: Props): Promise<WfRunResponse> => {
   const client = await lhClient({ tenantId })
   const wfRun = await client.getWfRun(wfRunId)
-  if (
-    threadRunNumber !== undefined &&
-    Number.isInteger(threadRunNumber) &&
-    threadRunNumber >= 0 &&
-    !wfRun.threadRuns.some(thread => thread.number === threadRunNumber)
-  ) {
-    const inactive = await client.getInactiveThreadRun({ wfRunId, threadRunNumber }).catch(() => undefined)
-    if (inactive?.inactiveReason.oneofKind === 'archived' && inactive.threadRun) {
-      wfRun.threadRuns.push({ ...inactive.threadRun, isArchived: true } as ThreadRunWithNodeRuns)
-    }
-  }
   const source = wfRun.wfSpecSource
   if (source.oneofKind === undefined || (source.oneofKind === 'isInline' && !source.isInline)) {
     throw new Error('WfRun has no valid workflow definition source')
@@ -63,6 +52,25 @@ export const getWfRun = async ({
     ),
   ])
 
+  // The selected ThreadRun, and every failure handler a NodeRun names, may have been archived:
+  // the diagram still needs them to show that thread and how each failure was handled.
+  const wanted = new Set(handlerThreadRunNumbers(nodeRuns))
+  if (threadRunNumber !== undefined && Number.isInteger(threadRunNumber) && threadRunNumber >= 0)
+    wanted.add(threadRunNumber)
+  const missing = [...wanted].filter(number => !wfRun.threadRuns.some(thread => thread.number === number))
+  for (let i = 0; i < missing.length; i += FETCH_CONCURRENCY) {
+    const inactive = await Promise.all(
+      missing
+        .slice(i, i + FETCH_CONCURRENCY)
+        .map(number => client.getInactiveThreadRun({ wfRunId, threadRunNumber: number }).catch(() => undefined))
+    )
+    for (const run of inactive) {
+      if (run?.inactiveReason.oneofKind === 'archived' && run.threadRun) {
+        wfRun.threadRuns.push({ ...run.threadRun, isArchived: true } as ThreadRunWithNodeRuns)
+      }
+    }
+  }
+
   const entrypointThreadRun =
     wfRun.threadRuns.find(tr => tr.number === 0) ??
     wfRun.threadRuns.find(tr => tr.threadSpecName === wfSpec.entrypointThreadName)
@@ -77,9 +85,9 @@ export const getWfRun = async ({
   const taskRunIds = includeNodeOutputs ? getConditionTaskRunIds(wfSpec, nodeRuns) : []
   const taskRunsByGuid = new Map<string, TaskRun>()
   // Outputs enrich the diagram; a missing or unavailable task must not hide the workflow.
-  for (let i = 0; i < taskRunIds.length; i += TASK_RUN_FETCH_CONCURRENCY) {
+  for (let i = 0; i < taskRunIds.length; i += FETCH_CONCURRENCY) {
     await Promise.all(
-      taskRunIds.slice(i, i + TASK_RUN_FETCH_CONCURRENCY).map(async id => {
+      taskRunIds.slice(i, i + FETCH_CONCURRENCY).map(async id => {
         try {
           taskRunsByGuid.set(id.taskGuid, await client.getTaskRun(id))
         } catch (error) {
@@ -97,6 +105,13 @@ export const getWfRun = async ({
     variablesTooLarge: ownVariables.tooLarge || inheritedVariables.tooLarge,
   }
 }
+
+const handlerThreadRunNumbers = (nodeRuns: NodeRun[]): number[] =>
+  nodeRuns.flatMap(nodeRun =>
+    nodeRun.failures.flatMap(failure =>
+      failure.failureHandlerThreadrunId === undefined ? [] : [failure.failureHandlerThreadrunId]
+    )
+  )
 
 const listAllNodeRuns = async (client: Awaited<ReturnType<typeof lhClient>>, wfRunId: WfRunId): Promise<NodeRun[]> => {
   const nodeRuns: NodeRun[] = []

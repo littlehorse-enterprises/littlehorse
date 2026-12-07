@@ -2,6 +2,7 @@
 import { lhClient } from '@/app/lhClient'
 import {
   InlineWfSpec,
+  LHStatus,
   NodeRun,
   TaskRun,
   TaskRunId,
@@ -97,6 +98,43 @@ it('resolves archived deep links with their node runs', async () => {
   client.listNodeRuns.mockResolvedValue({ results: [node] })
   const result = await getWfRun({ ...props, threadRunNumber: 17 })
   expect(result.wfRun.threadRuns.find(run => run.number === 17)).toMatchObject({ isArchived: true, nodeRuns: [node] })
+})
+
+it('loads an archived failure handler that a failed NodeRun names, so the diagram can draw it', async () => {
+  const handler = ThreadRun.create({ number: 1, threadSpecName: 'handler', status: LHStatus.COMPLETED })
+  client.getInactiveThreadRun.mockResolvedValue({ threadRun: handler, inactiveReason: { oneofKind: 'archived' } })
+  const failed = NodeRun.create({
+    id: { wfRunId, threadRunNumber: 0, position: 1 },
+    threadSpecName: 'main',
+    failures: [{ failureName: 'boom', failureHandlerThreadrunId: 1 }],
+  })
+  const handlerNode = NodeRun.create({ id: { wfRunId, threadRunNumber: 1, position: 0 }, threadSpecName: 'handler' })
+  client.listNodeRuns.mockResolvedValue({ results: [failed, handlerNode] })
+
+  const result = await getWfRun(props)
+
+  expect(client.getInactiveThreadRun).toHaveBeenCalledTimes(1)
+  expect(client.getInactiveThreadRun).toHaveBeenCalledWith({ wfRunId, threadRunNumber: 1 })
+  expect(result.wfRun.threadRuns.find(run => run.number === 1)).toMatchObject({
+    isArchived: true,
+    status: LHStatus.COMPLETED,
+    nodeRuns: [handlerNode],
+  })
+})
+
+it('does not look up handlers the WfRun still holds', async () => {
+  client.getWfRun.mockResolvedValue(
+    WfRun.create({
+      id: wfRunId,
+      wfSpecSource: { oneofKind: 'wfSpecId', wfSpecId: { name: 'spec', majorVersion: 0, revision: 0 } },
+      threadRuns: [0, 1].map(number => ThreadRun.create({ number, threadSpecName: 'main' })),
+    })
+  )
+  client.listNodeRuns.mockResolvedValue({
+    results: [NodeRun.create({ failures: [{ failureName: 'boom', failureHandlerThreadrunId: 1 }] })],
+  })
+  await getWfRun(props)
+  expect(client.getInactiveThreadRun).not.toHaveBeenCalled()
 })
 
 it('does not expose queued runs as selectable diagram runs', async () => {
