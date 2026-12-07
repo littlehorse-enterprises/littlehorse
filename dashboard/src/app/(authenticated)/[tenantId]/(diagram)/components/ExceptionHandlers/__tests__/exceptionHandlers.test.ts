@@ -68,9 +68,9 @@ describe('extractExceptionHandlers', () => {
       targetHandle: 'target-0',
     })
     // The handler's exit resumes where the failing task would have gone next.
-    expect(edges.filter(edge => edge.data?.isResumeEdge).map(edge => [edge.source, edge.target])).toEqual([
-      [`${GROUP}/2-exit-EXIT`, '2-my-task-TASK'],
-    ])
+    expect(
+      edges.filter(edge => edge.data?.isResumeEdge).map(edge => [edge.source, edge.target, edge.data?.resumeFromNodeId])
+    ).toEqual([[`${GROUP}/2-exit-EXIT`, '2-my-task-TASK', '2-exit-EXIT']])
     expect(edges.filter(edge => !edge.data?.isExceptionEdge && !edge.data?.isResumeEdge).map(e => e.target)).toEqual([
       `${GROUP}/1-my-task-TASK`,
       `${GROUP}/2-exit-EXIT`,

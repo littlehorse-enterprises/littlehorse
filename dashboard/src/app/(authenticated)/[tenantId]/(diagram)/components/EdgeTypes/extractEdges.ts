@@ -7,6 +7,8 @@ export type DiagramEdgeData = EdgeProto & {
   isConditionalBranchEdge?: boolean
   isExceptionEdge?: boolean
   isResumeEdge?: boolean
+  /** A resume edge's handler exit, by its id in the handler ThreadSpec. */
+  resumeFromNodeId?: string
   handlerGroupId?: string
   fade?: boolean
   nodeOutputValues?: Record<string, VariableValue>

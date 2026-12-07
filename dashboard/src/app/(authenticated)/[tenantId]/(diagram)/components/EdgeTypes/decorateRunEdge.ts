@@ -37,13 +37,22 @@ export const decorateRunEdge = (
   runOf: (handlerGroupId: string) => HandlerRun | undefined
 ): Edge<DiagramEdgeData> => {
   if (!edge.data) return edge
-  const { isConditionalBranchEdge: isBranch, isExceptionEdge, isResumeEdge, handlerGroupId } = edge.data
-  if (isExceptionEdge || isResumeEdge) {
-    const run = runOf(handlerGroupId!)
-    const fade = isExceptionEdge ? !run : run?.status !== LHStatus.COMPLETED
-    return { ...edge, data: { ...edge.data, fade } }
-  }
+  const {
+    isConditionalBranchEdge: isBranch,
+    isExceptionEdge,
+    isResumeEdge,
+    handlerGroupId,
+    resumeFromNodeId,
+  } = edge.data
   const scope = scopeOf(handlerGroupId)
+  if (isExceptionEdge) return { ...edge, data: { ...edge.data, fade: !runOf(handlerGroupId!) } }
+  if (isResumeEdge) {
+    // Only the exit the handler actually reached resumed the parent.
+    const resumed =
+      runOf(handlerGroupId!)?.status === LHStatus.COMPLETED &&
+      !!scope?.nodeRuns?.some(nodeRun => nodeRun.nodeName === resumeFromNodeId)
+    return { ...edge, data: { ...edge.data, fade: !resumed } }
+  }
   if (!scope) return edge
   const source = edge.source.slice(scope.prefix.length)
   const target = edge.target.slice(scope.prefix.length)

@@ -100,3 +100,30 @@ test("the open thread's branches still read its own ThreadRun", () => {
     { target: '4-no', animated: true, fade: false, outputs: outputs('A') },
   ])
 })
+
+test('only the resume edge from the exit the handler reached is highlighted', () => {
+  const resume = (exit: string) => ({
+    id: `${GROUP}/resume-${exit}`,
+    source: `${GROUP}/${exit}`,
+    target: '6-complete-EXIT',
+    data: {
+      ...EdgeProto.create({ sinkNodeName: '6-complete-EXIT' }),
+      isResumeEdge: true,
+      handlerGroupId: GROUP,
+      resumeFromNodeId: exit,
+    },
+  })
+  const fades = (run?: typeof handled) =>
+    [resume('3-yes'), resume('4-no')].map(
+      edge =>
+        decorateRunEdge(
+          edge,
+          groupId => scopes.get(groupId),
+          () => run
+        ).data?.fade
+    )
+
+  expect(fades(handled)).toEqual([false, true])
+  expect(fades({ ...handled, status: LHStatus.RUNNING })).toEqual([true, true])
+  expect(fades(undefined)).toEqual([true, true])
+})

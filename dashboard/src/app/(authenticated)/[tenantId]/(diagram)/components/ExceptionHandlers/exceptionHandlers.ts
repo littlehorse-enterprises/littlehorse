@@ -227,6 +227,7 @@ export const extractExceptionHandlers = (
               flowEdge(`${groupId}/resume-${exitId}-${target}`, childId(exitId), target, 'source-0', undefined, {
                 isResumeEdge: true,
                 handlerGroupId: groupId,
+                resumeFromNodeId: exitId,
               })
             )
           )
@@ -305,7 +306,7 @@ const flowEdge = (
   target: string,
   sourceHandle: string,
   color: string | undefined,
-  flags: Pick<DiagramEdgeData, 'isExceptionEdge' | 'isResumeEdge' | 'handlerGroupId'>
+  flags: Pick<DiagramEdgeData, 'isExceptionEdge' | 'isResumeEdge' | 'handlerGroupId' | 'resumeFromNodeId'>
 ): Edge<DiagramEdgeData> => ({
   id,
   source,
