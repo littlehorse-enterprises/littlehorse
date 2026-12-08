@@ -67,6 +67,13 @@ public class LHTaskManager {
         scheduledTaskPuts.put(scheduledTask.getStoreKey(), scheduledTask);
     }
 
+    public void deleteScheduledTask(TaskRunModel taskRun) {
+        if (taskRun.getLatestAttempt().getScheduleTime() != null) {
+            scheduledTaskPuts.put(ScheduledTaskModel.getScheduledTaskKey(taskRun), null);
+        }
+        scheduledTaskPuts.put(ScheduledTaskModel.getLegacyKey(taskRun), null);
+    }
+
     // @Override
     public void scheduleTimer(LHTimer timer) {
         timersToSchedule.add(timer);

@@ -7,13 +7,17 @@ import io.littlehorse.common.model.CoreOutputTopicGetable;
 import io.littlehorse.common.model.corecommand.CommandModel;
 import io.littlehorse.common.model.getable.CoreObjectId;
 import io.littlehorse.common.model.getable.core.externalevent.ExternalEventModel;
+import io.littlehorse.common.model.getable.core.taskrun.TaskRunModel;
 import io.littlehorse.common.model.getable.core.wfrun.WfRunModel;
+import io.littlehorse.common.model.getable.objectId.CheckpointIdModel;
 import io.littlehorse.common.model.getable.objectId.ExternalEventIdModel;
 import io.littlehorse.common.model.getable.objectId.WfRunIdModel;
 import io.littlehorse.common.model.metadatacommand.OutputTopicConfigModel;
 import io.littlehorse.common.model.outputtopic.OutputTopicRecordModel;
+import io.littlehorse.common.proto.GetableClassEnum;
 import io.littlehorse.common.proto.StoreableType;
 import io.littlehorse.sdk.common.proto.LHStatus;
+import io.littlehorse.sdk.common.proto.TaskStatus;
 import io.littlehorse.server.streams.store.StoredGetable;
 import io.littlehorse.server.streams.stores.TenantScopedStore;
 import io.littlehorse.server.streams.topology.core.CommandProcessorOutput;
@@ -155,6 +159,9 @@ public class GetableManager extends ReadOnlyGetableManager {
                 store.put(inventory);
             }
         }
+        if (thingToDelete instanceof TaskRunModel taskRun && taskRun.getStatus() == TaskStatus.TASK_SCHEDULED) {
+            ctx.getTaskManager().deleteScheduledTask(taskRun);
+        }
 
         // Then we need to update the GetableToStore to reflect that we're
         // going to delete it. Also note that since we called get(), we know
@@ -198,6 +205,23 @@ public class GetableManager extends ReadOnlyGetableManager {
             }
         }
         return true;
+    }
+
+    public boolean tryToDeleteRemainingTaskRunsFor(WfRunIdModel wfRunId, int limit) {
+        String prefix = StoredGetable.getRocksDBKey(wfRunId.toString(), GetableClassEnum.TASK_RUN);
+        // Keep the trailing slash when range() converts the lower bound to the legacy key layout.
+        try (var tasks = store.range(prefix + '\0', prefix + "~", StoredGetable.class)) {
+            for (int i = 0; i < limit && tasks.hasNext(); i++) {
+                TaskRunModel storedTask = (TaskRunModel) tasks.next().getValue().getStoredObject();
+                TaskRunModel deletedTask = delete(storedTask.getId());
+                if (deletedTask != null) {
+                    for (int checkpoint = 0; checkpoint < deletedTask.getTotalCheckpoints(); checkpoint++) {
+                        delete(new CheckpointIdModel(deletedTask.getId(), checkpoint));
+                    }
+                }
+            }
+            return !tasks.hasNext();
+        }
     }
 
     /**
