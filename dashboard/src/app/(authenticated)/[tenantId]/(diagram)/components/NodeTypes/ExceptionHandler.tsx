@@ -108,7 +108,7 @@ const ExceptionHandlerChipNode: FC<NodeProps<ExceptionHandlerData>> = ({ data })
         onClick={() => (data.cycle ? openThread() : toggleHandler?.(groupId))}
         title={data.cycle ? `Cycle: open the ${handlerSpecName} thread` : `Expand the ${handlerSpecName} handler`}
         aria-label={data.cycle ? `Cycle: open the ${handlerSpecName} thread` : `Expand the ${handlerSpecName} handler`}
-        className="flex items-center gap-1 rounded-full border border-dashed border-rose-400 bg-rose-50 pl-1.5 pr-1 hover:bg-rose-100"
+        className="pointer-events-auto flex items-center gap-1 rounded-full border border-dashed border-rose-400 bg-rose-50 pl-1.5 pr-1 hover:bg-rose-100"
         style={{ width: footprint?.w, height: footprint?.h ?? CHIP_HEIGHT }}
       >
         <TriangleAlertIcon className="h-2.5 w-2.5 shrink-0 stroke-rose-600" strokeWidth={2} />
