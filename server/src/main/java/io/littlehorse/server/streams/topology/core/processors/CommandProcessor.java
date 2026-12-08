@@ -13,6 +13,7 @@ import io.littlehorse.sdk.common.LHLibUtil;
 import io.littlehorse.server.LHServer;
 import io.littlehorse.server.monitoring.metrics.CommandProcessorMetrics;
 import io.littlehorse.server.streams.ServerTopology;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.storeinternals.TimerIteratorHintModel;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
 import io.littlehorse.server.streams.stores.PartitionLocalBuffer;
@@ -58,6 +59,7 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
     private final PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows;
     private final PartitionLocalBuffer<PartitionCountedTagModel> countedTags;
     private PartitionDrainScheduler partitionDrain;
+    private ScheduledTaskCounts.Partition scheduledTaskCounts;
 
     private final LHProcessingExceptionHandler exceptionHandler;
     private final CommandProcessorMetrics metrics;
@@ -120,6 +122,7 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
         this.ctx = ctx;
         this.nativeStore = ctx.getStateStore(ServerTopology.CORE_STORE);
         this.globalStore = ctx.getStateStore(ServerTopology.GLOBAL_METADATA_STORE);
+        scheduledTaskCounts = server.scheduledTaskCounts().assign(ctx.taskId().partition());
         this.metricsCatchUpJob = new PartitionMetricsCatchUpJob(config);
         this.bulkJobScanJob = new BulkJobScanJob(config);
         this.timerScanJob = new TimerScanJob(timerCursor, config);
@@ -177,6 +180,7 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
     private void punctuate(long timestamp) {
         backgroundScheduler.drain(
                 new PartitionActionApplier<>(ctx, nativeStore), ACTION_DRAIN_BUDGET, MAX_ACTIONS_PER_PUNCTUATION);
+        scheduledTaskCounts.rebuild(nativeStore);
 
         if (timestamp >= nextMetricsRunAt) {
             nextMetricsRunAt = timestamp + LHConstants.PARTITION_METRICS_PUNCTUATOR_INTERVAL.toMillis();
@@ -230,7 +234,12 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
                 metadataCache,
                 server,
                 metricWindows,
-                countedTags);
+                countedTags,
+                scheduledTaskCounts());
+    }
+
+    protected ScheduledTaskCounts.Partition scheduledTaskCounts() {
+        return scheduledTaskCounts;
     }
 
     /**
@@ -250,6 +259,10 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
 
     @Override
     public void close() {
+        if (scheduledTaskCounts != null) {
+            server.scheduledTaskCounts().revoke(ctx.taskId().partition(), scheduledTaskCounts);
+            scheduledTaskCounts = null;
+        }
         if (backgroundScheduler != null) {
             backgroundScheduler.close();
             backgroundScheduler = null;

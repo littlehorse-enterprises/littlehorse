@@ -11,6 +11,7 @@ import io.littlehorse.common.model.corecommand.CommandModel;
 import io.littlehorse.common.model.corecommand.subcommand.PutExternalEventRequestModel;
 import io.littlehorse.common.model.getable.core.events.WorkflowEventModel;
 import io.littlehorse.common.model.getable.core.externalevent.CorrelatedEventModel;
+import io.littlehorse.common.model.getable.core.taskrun.TaskRunModel;
 import io.littlehorse.common.model.getable.core.taskworkergroup.HostModel;
 import io.littlehorse.common.model.getable.global.externaleventdef.CorrelatedEventConfigModel;
 import io.littlehorse.common.model.getable.global.externaleventdef.ExternalEventDefModel;
@@ -18,11 +19,13 @@ import io.littlehorse.common.model.getable.objectId.CorrelatedEventIdModel;
 import io.littlehorse.common.model.getable.objectId.ExternalEventIdModel;
 import io.littlehorse.common.model.getable.objectId.NodeRunIdModel;
 import io.littlehorse.common.model.getable.objectId.PrincipalIdModel;
+import io.littlehorse.common.model.getable.objectId.TaskRunIdModel;
 import io.littlehorse.common.model.getable.objectId.TenantIdModel;
 import io.littlehorse.common.model.outputtopic.OutputTopicRecordModel;
 import io.littlehorse.common.proto.Command;
 import io.littlehorse.common.util.LHUtil;
 import io.littlehorse.sdk.common.proto.LHHostInfo;
+import io.littlehorse.sdk.common.proto.TaskRun;
 import io.littlehorse.server.LHServer;
 import io.littlehorse.server.auth.internalport.InternalCallCredentials;
 import io.littlehorse.server.streams.ServerTopology;
@@ -30,6 +33,7 @@ import io.littlehorse.server.streams.storeinternals.EventCorrelationMarkerModel;
 import io.littlehorse.server.streams.storeinternals.GetableManager;
 import io.littlehorse.server.streams.storeinternals.PartitionMetricsCollector;
 import io.littlehorse.server.streams.storeinternals.ReadOnlyMetadataManager;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
 import io.littlehorse.server.streams.stores.PartitionLocalBuffer;
 import io.littlehorse.server.streams.stores.ReadOnlyClusterScopedStore;
@@ -81,6 +85,7 @@ public class CoreProcessorContext implements ExecutionContext {
     private final PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows;
     private final PartitionLocalBuffer<PartitionCountedTagModel> countedTags;
     private PartitionMetricsCollector metricsCollector;
+    private final ScheduledTaskCounts.Partition scheduledTaskCounts;
 
     public CoreProcessorContext(
             Command currentCommand,
@@ -92,6 +97,30 @@ public class CoreProcessorContext implements ExecutionContext {
             LHServer server,
             PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows,
             PartitionLocalBuffer<PartitionCountedTagModel> countedTags) {
+        this(
+                currentCommand,
+                recordHeaders,
+                config,
+                processorContext,
+                globalTaskQueueManager,
+                metadataCache,
+                server,
+                metricWindows,
+                countedTags,
+                null);
+    }
+
+    public CoreProcessorContext(
+            Command currentCommand,
+            Headers recordHeaders,
+            LHServerConfig config,
+            ProcessorContext<String, CommandProcessorOutput> processorContext,
+            TaskQueueManager globalTaskQueueManager,
+            MetadataCache metadataCache,
+            LHServer server,
+            PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows,
+            PartitionLocalBuffer<PartitionCountedTagModel> countedTags,
+            ScheduledTaskCounts.Partition scheduledTaskCounts) {
 
         this.processorContext = processorContext;
         this.metadataCache = metadataCache;
@@ -111,6 +140,7 @@ public class CoreProcessorContext implements ExecutionContext {
         this.coreStore = TenantScopedStore.newInstance(nativeCoreStore(), tenantId, this);
         this.metricWindows = metricWindows;
         this.countedTags = countedTags;
+        this.scheduledTaskCounts = scheduledTaskCounts;
 
         this.authContext = this.authContextFor();
         this.currentCommand = LHSerializable.fromProto(currentCommand, CommandModel.class, this);
@@ -119,6 +149,12 @@ public class CoreProcessorContext implements ExecutionContext {
 
     public PartitionLocalBuffer<PartitionCountedTagModel> getCountedTagsAccumulator() {
         return countedTags;
+    }
+
+    public void updateScheduledTaskCounts(TaskRunIdModel id, TaskRun previous, TaskRunModel next) {
+        if (scheduledTaskCounts != null) {
+            scheduledTaskCounts.update(nativeCoreStore(), tenantId, id, previous, next);
+        }
     }
 
     /**

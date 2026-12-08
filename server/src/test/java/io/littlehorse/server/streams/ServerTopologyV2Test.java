@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import io.littlehorse.common.LHServerConfig;
 import io.littlehorse.server.LHServer;
 import io.littlehorse.server.monitoring.metrics.CommandProcessorMetrics;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
 import io.littlehorse.server.streams.util.AsyncWaiters;
 import io.littlehorse.server.streams.util.MetadataCache;
@@ -36,6 +37,7 @@ public class ServerTopologyV2Test {
 
     @Test
     public void shouldCreateValidTopology() {
+        when(server.scheduledTaskCounts()).thenReturn(new ScheduledTaskCounts());
         Topology topology = new ServerTopologyV2(
                 config, server, metadataCache, globalTaskQueueManager, asyncWaiters, commandProcessorMetrics);
         TopologyTestDriver driver = new TopologyTestDriver(topology);

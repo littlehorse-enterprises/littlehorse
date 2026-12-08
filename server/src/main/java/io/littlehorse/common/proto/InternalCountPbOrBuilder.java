@@ -32,4 +32,15 @@ public interface InternalCountPbOrBuilder extends
    */
   com.google.protobuf.ByteString
       getPartitionKeyBytes();
+
+  /**
+   * <code>optional int32 scheduled_task_partition = 3;</code>
+   * @return Whether the scheduledTaskPartition field is set.
+   */
+  boolean hasScheduledTaskPartition();
+  /**
+   * <code>optional int32 scheduled_task_partition = 3;</code>
+   * @return The scheduledTaskPartition.
+   */
+  int getScheduledTaskPartition();
 }

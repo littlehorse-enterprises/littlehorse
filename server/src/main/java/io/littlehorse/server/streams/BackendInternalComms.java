@@ -65,6 +65,7 @@ import io.littlehorse.server.streams.lhinternalscan.publicrequests.scanfilter.Sc
 import io.littlehorse.server.streams.store.LHIterKeyValue;
 import io.littlehorse.server.streams.store.LHKeyValueIterator;
 import io.littlehorse.server.streams.store.StoredGetable;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.storeinternals.index.Tag;
 import io.littlehorse.server.streams.stores.ReadOnlyClusterScopedStore;
 import io.littlehorse.server.streams.stores.ReadOnlyTenantScopedStore;
@@ -131,6 +132,8 @@ public class BackendInternalComms implements Closeable {
     @Getter
     private final AsyncWaiters asyncWaiters;
 
+    private final ScheduledTaskCounts scheduledTaskCounts;
+
     private final ConcurrentHashMap<HostInfo, InternalGetAdvertisedHostsResponse> otherHosts;
 
     private final Context.Key<RequestExecutionContext> contextKey;
@@ -143,12 +146,14 @@ public class BackendInternalComms implements Closeable {
             MetadataCache metadataCache,
             Context.Key<RequestExecutionContext> contextKey,
             CoreStoreProvider coreStoreProvider,
-            AsyncWaiters asyncWaiters) {
+            AsyncWaiters asyncWaiters,
+            ScheduledTaskCounts scheduledTaskCounts) {
         this.config = config;
         this.coreStreams = coreStreams;
         this.channels = new HashMap<>();
         this.contextKey = contextKey;
         this.asyncWaiters = asyncWaiters;
+        this.scheduledTaskCounts = scheduledTaskCounts;
         otherHosts = new ConcurrentHashMap<>();
 
         ServerBuilder<?> builder;
@@ -524,6 +529,15 @@ public class BackendInternalComms implements Closeable {
 
         @Override
         public void internalCount(InternalCountPb req, StreamObserver<InternalCountResponse> observer) {
+            if (req.hasScheduledTaskPartition()) {
+                int partition = req.getScheduledTaskPartition();
+                observer.onNext(InternalCountResponse.newBuilder()
+                        .setScheduledTaskPartition(partition)
+                        .setCount(countScheduledTasksLocally(req.getPartitionKey(), partition))
+                        .build());
+                observer.onCompleted();
+                return;
+            }
             InternalCount count = LHSerializable.fromProto(req, InternalCount.class, executionContext());
             InternalCountResponse reply = doCount(count);
             observer.onNext(reply);
@@ -568,6 +582,55 @@ public class BackendInternalComms implements Closeable {
         } else {
             return getInternalClient(correctHost).internalCount(count.toProto().build());
         }
+    }
+
+    public long countScheduledTasks(String taskDefName) {
+        long total = 0;
+        Set<Integer> localPartitions = getLocalActiveCommandProcessorPartitions();
+        Map<Integer, HostInfo> owners = new HashMap<>();
+        for (StreamsMetadata metadata : coreStreams.metadataForAllStreamsClients()) {
+            for (TopicPartition topicPartition : metadata.topicPartitions()) {
+                if (isCommandProcessor(topicPartition, config)) {
+                    owners.put(topicPartition.partition(), metadata.hostInfo());
+                }
+            }
+        }
+        for (int partition = 0; partition < config.getClusterPartitions(); partition++) {
+            if (localPartitions.contains(partition)) {
+                total += countScheduledTasksLocally(taskDefName, partition);
+                continue;
+            }
+            HostInfo owner = owners.get(partition);
+            if (owner == null || owner.equals(thisHost)) {
+                throw new LHApiException(Status.UNAVAILABLE, "Core partition owner is changing; retry the count");
+            }
+            InternalCountResponse reply;
+            try {
+                reply = getInternalClient(owner)
+                        .internalCount(InternalCountPb.newBuilder()
+                                .setObjectType(GetableClassEnum.TASK_RUN)
+                                .setPartitionKey(taskDefName)
+                                .setScheduledTaskPartition(partition)
+                                .build());
+            } catch (StatusRuntimeException e) {
+                throw new LHApiException(e.getStatus(), e.getMessage());
+            }
+            // An older owner ignores the new field and answers a legacy aggregate query.
+            if (!reply.hasScheduledTaskPartition() || reply.getScheduledTaskPartition() != partition) {
+                throw new LHApiException(
+                        Status.UNAVAILABLE, "Scheduled task counts are unavailable during the upgrade");
+            }
+            total += reply.getCount();
+        }
+        return total;
+    }
+
+    private long countScheduledTasksLocally(String taskDefName, int partition) {
+        return scheduledTaskCounts.get(
+                partition,
+                getRawStore(partition, ServerTopology.CORE_STORE),
+                executionContext().authorization().tenantId(),
+                taskDefName);
     }
 
     private InternalCountResponse countLocally(InternalCount count, int partition) {

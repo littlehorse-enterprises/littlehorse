@@ -21,6 +21,7 @@ import io.littlehorse.server.LHServer;
 import io.littlehorse.server.TestCoreProcessorContext;
 import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.store.StoredGetable;
+import io.littlehorse.server.streams.storeinternals.ScheduledTaskCounts;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
 import io.littlehorse.server.streams.stores.PartitionLocalBuffer;
 import io.littlehorse.server.streams.stores.TenantScopedStore;
@@ -101,6 +102,7 @@ public class CommandProcessorTest {
                 .when(coreStoreProvider.getNativeGlobalStore())
                 .thenAnswer(invocation -> mockProcessorContext.getStateStore(ServerTopology.GLOBAL_METADATA_STORE));
         when(server.getCoreStoreProvider()).thenReturn(coreStoreProvider);
+        when(server.scheduledTaskCounts()).thenReturn(new ScheduledTaskCounts());
     }
 
     @AfterEach

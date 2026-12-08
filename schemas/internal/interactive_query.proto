@@ -103,10 +103,12 @@ message BookmarkPb { // Used for paginated responses
 message InternalCountPb {
     GetableClassEnum object_type = 1;
     string partition_key = 2;
+    optional int32 scheduled_task_partition = 3;
 }
 
 message InternalCountResponse {
     int64 count = 1;
+    optional int32 scheduled_task_partition = 2;
 }
 
 message InternalWaitForWfEventRequest {
