@@ -217,7 +217,8 @@ public class GetableManager extends ReadOnlyGetableManager {
             while (limit > 0 && tasks.hasNext()) {
                 var entry = tasks.next();
                 TaskRunModel task = (TaskRunModel) entry.getValue().getStoredObject();
-                validateCleanupKey(entry.getKey(), task.getId(), wfRunId, task.getId().getWfRunId());
+                validateCleanupKey(
+                        entry.getKey(), task.getId(), wfRunId, task.getId().getWfRunId());
                 delete(task.getId());
                 limit--;
             }
@@ -233,7 +234,9 @@ public class GetableManager extends ReadOnlyGetableManager {
                 var entry = checkpoints.next();
                 CheckpointModel checkpoint = (CheckpointModel) entry.getValue().getStoredObject();
                 validateCleanupKey(
-                        entry.getKey(), checkpoint.getId(), wfRunId,
+                        entry.getKey(),
+                        checkpoint.getId(),
+                        wfRunId,
                         checkpoint.getId().getTaskRun().getWfRunId());
                 delete(checkpoint.getId());
                 limit--;

@@ -31,9 +31,9 @@ import java.util.Arrays;
 import java.util.Map;
 import org.apache.kafka.common.utils.Bytes;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.Test;
 
 class WfRunTaskCleanupTest extends AbstractCommandProcessorTest {
     @ParameterizedTest
@@ -57,8 +57,8 @@ class WfRunTaskCleanupTest extends AbstractCommandProcessorTest {
         WfRunIdModel sibling = childAt(parent, 2);
         NodeRunIdModel source = new NodeRunIdModel(child, 0, 1);
         TaskRunModel task = readGetable(readGetable(source).getTaskRun().getTaskRunId());
-        TaskRunModel siblingTask =
-                readGetable(readGetable(new NodeRunIdModel(sibling, 0, 1)).getTaskRun().getTaskRunId());
+        TaskRunModel siblingTask = readGetable(
+                readGetable(new NodeRunIdModel(sibling, 0, 1)).getTaskRun().getTaskRunId());
         assertThat(task.getStatus()).isEqualTo(TaskStatus.TASK_SCHEDULED);
 
         KeyValueStore<String, Bytes> nativeStore = streamsContext.getStateStore(ServerTopology.CORE_STORE);
@@ -75,8 +75,8 @@ class WfRunTaskCleanupTest extends AbstractCommandProcessorTest {
         CheckpointIdModel secondCheckpoint = new CheckpointIdModel(otherTaskId, 1);
         if (removeSource) {
             store.delete(source.getStoreableKey(), StoreableType.STORED_GETABLE);
-            String groupedTaskKey =
-                    tenantId + "/" + StoreableType.STORED_GETABLE.getNumber() + "/" + task.getId().getStoreableKey();
+            String groupedTaskKey = tenantId + "/" + StoreableType.STORED_GETABLE.getNumber() + "/"
+                    + task.getId().getStoreableKey();
             nativeStore.put(LHUtil.toLegacyFormat(groupedTaskKey), nativeStore.get(groupedTaskKey));
             nativeStore.delete(groupedTaskKey);
             TaskRunModel otherTask = readGetable(task.getId());
@@ -115,7 +115,8 @@ class WfRunTaskCleanupTest extends AbstractCommandProcessorTest {
             assertThat(readGetable(otherTaskId)).isNull();
             assertThat(readGetable(firstCheckpoint)).isNull();
             assertThat(readGetable(secondCheckpoint)).isNull();
-            assertThat(store.get(schedule.getStoreKey(), ScheduledTaskModel.class)).isNull();
+            assertThat(store.get(schedule.getStoreKey(), ScheduledTaskModel.class))
+                    .isNull();
         }
         assertThat(readGetable(siblingTask.getId()).getStatus()).isEqualTo(TaskStatus.TASK_SCHEDULED);
         assertThat(store.get(ScheduledTaskModel.getScheduledTaskKey(siblingTask), ScheduledTaskModel.class))
@@ -127,21 +128,29 @@ class WfRunTaskCleanupTest extends AbstractCommandProcessorTest {
         when(config.getMaxDeletesPerCommand()).thenReturn(1000);
         register("cleanup-empty", wf -> {});
         WfRunIdModel owner = new WfRunIdModel("cleanup-owner");
-        execute(owner.getId(), command -> command.setRunWf(
-                RunWfRequest.newBuilder().setId(owner.getId()).setWfSpecName("cleanup-empty")), WfRun.class);
+        execute(
+                owner.getId(),
+                command -> command.setRunWf(
+                        RunWfRequest.newBuilder().setId(owner.getId()).setWfSpecName("cleanup-empty")),
+                WfRun.class);
 
         KeyValueStore<String, Bytes> nativeStore = streamsContext.getStateStore(ServerTopology.CORE_STORE);
         TenantScopedStore store = TenantScopedStore.newInstance(nativeStore, tenantId, readContext());
         TaskRunIdModel foreignId = new TaskRunIdModel(new WfRunIdModel("other-owner"), "task");
-        TaskRunModel foreignTask = TestUtil.taskRun(foreignId, TestUtil.taskDef("cleanup-task").getId());
+        TaskRunModel foreignTask =
+                TestUtil.taskRun(foreignId, TestUtil.taskDef("cleanup-task").getId());
         StoredGetable<?, ?> storedTask = new StoredGetable<>(foreignTask);
         store.put(storedTask);
         TaskRunIdModel wrongKey = new TaskRunIdModel(owner, "task");
-        nativeStore.put(tenantId + "/" + StoreableType.STORED_GETABLE.getNumber() + "/" + wrongKey.getStoreableKey(),
+        nativeStore.put(
+                tenantId + "/" + StoreableType.STORED_GETABLE.getNumber() + "/" + wrongKey.getStoreableKey(),
                 Bytes.wrap(storedTask.toBytes()));
 
-        assertThatThrownBy(() -> execute(owner.getId(), command -> command.setDeleteWfRun(
-                InternalDeleteWfRunRequest.newBuilder().setId(owner.toProto())), Empty.class))
+        assertThatThrownBy(() -> execute(
+                        owner.getId(),
+                        command -> command.setDeleteWfRun(
+                                InternalDeleteWfRunRequest.newBuilder().setId(owner.toProto())),
+                        Empty.class))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("does not match");
         assertThat(readGetable(owner)).isNotNull();
@@ -162,13 +171,17 @@ class WfRunTaskCleanupTest extends AbstractCommandProcessorTest {
     private WfRunIdModel childAt(WfRunIdModel parent, int position) {
         return new WfRunIdModel(
                 readGetable(new NodeRunIdModel(parent, 0, position))
-                        .toProto().getRunChildWf().getChildWfRunId().getId(),
+                        .toProto()
+                        .getRunChildWf()
+                        .getChildWfRunId()
+                        .getId(),
                 parent);
     }
 
     private void register(String name, ThreadFunc thread) {
         executeMetadata(
-                command -> command.setPutWfSpec(Workflow.newWorkflow(name, thread, new LHConfig()).compileWorkflow()),
+                command -> command.setPutWfSpec(
+                        Workflow.newWorkflow(name, thread, new LHConfig()).compileWorkflow()),
                 WfSpec.class);
     }
 }

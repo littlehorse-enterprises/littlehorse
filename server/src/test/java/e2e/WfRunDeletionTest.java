@@ -238,9 +238,13 @@ public class WfRunDeletionTest {
         Workflow.newWorkflow(name, wf -> wf.execute(name), new LHConfig()).registerWfSpec(client);
         Awaitility.await()
                 .ignoreException(io.grpc.StatusRuntimeException.class)
-                .until(() -> client.getWfSpec(WfSpecId.newBuilder().setName(name).build()) != null);
-        WfRunId owner = client.runWf(RunWfRequest.newBuilder().setWfSpecName(name).build()).getId();
-        TaskRun task = client.listTaskRuns(ListTaskRunsRequest.newBuilder().setWfRunId(owner).build())
+                .until(() ->
+                        client.getWfSpec(WfSpecId.newBuilder().setName(name).build()) != null);
+        WfRunId owner = client.runWf(
+                        RunWfRequest.newBuilder().setWfSpecName(name).build())
+                .getId();
+        TaskRun task = client.listTaskRuns(
+                        ListTaskRunsRequest.newBuilder().setWfRunId(owner).build())
                 .getResults(0);
         assertThat(task.getStatus()).isEqualTo(TaskStatus.TASK_SCHEDULED);
 
