@@ -11,6 +11,7 @@ type Props = {
   wfRunId: WfRunId
   tenantId: string
   includeNodeOutputs?: boolean
+  includeHandlerRuns?: boolean
   threadRunNumber?: number
 }
 
@@ -32,6 +33,7 @@ export const getWfRun = async ({
   wfRunId,
   tenantId,
   includeNodeOutputs = true,
+  includeHandlerRuns = true,
   threadRunNumber,
 }: Props): Promise<WfRunResponse> => {
   const client = await lhClient({ tenantId })
@@ -54,7 +56,7 @@ export const getWfRun = async ({
 
   // The selected ThreadRun, and every failure handler a NodeRun names, may have been archived:
   // the diagram still needs them to show that thread and how each failure was handled.
-  const wanted = new Set(handlerThreadRunNumbers(nodeRuns))
+  const wanted = new Set(includeHandlerRuns ? handlerThreadRunNumbers(nodeRuns) : [])
   if (threadRunNumber !== undefined && Number.isInteger(threadRunNumber) && threadRunNumber >= 0)
     wanted.add(threadRunNumber)
   const missing = [...wanted].filter(number => !wfRun.threadRuns.some(thread => thread.number === number))

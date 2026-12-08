@@ -268,3 +268,22 @@ it('bounds concurrent task fetches and processes every referenced output', async
   expect(client.getTaskRun).toHaveBeenCalledTimes(23)
   expect(Object.keys(result.wfRun.threadRuns[0].nodeOutputValues!)).toHaveLength(23)
 })
+
+it('skips archived handler hydration in lists while keeping it enabled for detail views', async () => {
+  client.listNodeRuns.mockResolvedValue({
+    results: Array.from({ length: 23 }, (_, index) =>
+      NodeRun.create({
+        failures: [{ failureHandlerThreadrunId: index + 1 }],
+      })
+    ),
+  })
+  await searchWfRun({ tenantId: 'tenant', bookmarkAsString: undefined, wfSpecName: 'spec', variableFilters: [] })
+  expect(client.getInactiveThreadRun).not.toHaveBeenCalled()
+  await getWfRun(props)
+  expect(client.getInactiveThreadRun).toHaveBeenCalledTimes(23)
+})
+
+it('still hydrates an explicit archived thread when automatic handler hydration is disabled', async () => {
+  await getWfRun({ ...props, includeHandlerRuns: false, threadRunNumber: 17 })
+  expect(client.getInactiveThreadRun).toHaveBeenCalledWith({ wfRunId, threadRunNumber: 17 })
+})
