@@ -97,6 +97,7 @@ export const ExceptionHandler = memo(ExceptionHandlerNode)
 /** A collapsed handler: a chip hanging off the throwing node's exception edge. */
 const ExceptionHandlerChipNode: FC<NodeProps<ExceptionHandlerData>> = ({ data }) => {
   const { toggleHandler } = useDiagram()
+  const openThread = useOpenHandlerThread(data)
   const { run, fade, catchLabel, handlerSpecName, groupId, footprint } = data
 
   return (
@@ -104,9 +105,9 @@ const ExceptionHandlerChipNode: FC<NodeProps<ExceptionHandlerData>> = ({ data })
       <Handle type="target" id="target-0" position={Position.Left} className="bg-transparent" />
       <button
         type="button"
-        onClick={() => toggleHandler?.(groupId)}
-        title={`Expand the ${handlerSpecName} handler`}
-        aria-label={`Expand the ${handlerSpecName} handler`}
+        onClick={() => (data.cycle ? openThread() : toggleHandler?.(groupId))}
+        title={data.cycle ? `Cycle: open the ${handlerSpecName} thread` : `Expand the ${handlerSpecName} handler`}
+        aria-label={data.cycle ? `Cycle: open the ${handlerSpecName} thread` : `Expand the ${handlerSpecName} handler`}
         className="flex items-center gap-1 rounded-full border border-dashed border-rose-400 bg-rose-50 pl-1.5 pr-1 hover:bg-rose-100"
         style={{ width: footprint?.w, height: footprint?.h ?? CHIP_HEIGHT }}
       >

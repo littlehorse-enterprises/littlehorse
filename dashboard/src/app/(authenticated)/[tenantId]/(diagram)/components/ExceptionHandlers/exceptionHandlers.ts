@@ -34,6 +34,7 @@ export type ExceptionHandlerData = {
   handlerSpecName: string
   catchLabel: string
   rethrows: boolean
+  cycle?: boolean
   size?: { w: number; h: number }
   /** Width of the label row drawn just above the box; the layout reserves room for it. */
   labelWidth?: number
@@ -69,9 +70,6 @@ const isFailingExit = (spec: ThreadSpec, nodeId: string) => {
   const result = spec.nodes[nodeId]?.node
   return result?.oneofKind === 'exit' && result.exit.result.oneofKind === 'failureDef'
 }
-
-// Guards against a handler whose own nodes are handled by itself.
-const MAX_HANDLER_DEPTH = 4
 
 /** What the diagram currently shows of each handler group. */
 export type HandlerView = {
@@ -109,8 +107,12 @@ export const extractExceptionHandlers = (
   /**
    * `idOf` maps a node of `threadSpec` to its diagram id.
    */
-  const inline = (threadSpec: ThreadSpec, idOf: (id: string) => string, parentGroupId?: string, depth = 0) => {
-    if (depth >= MAX_HANDLER_DEPTH) return
+  const inline = (
+    threadSpec: ThreadSpec,
+    idOf: (id: string) => string,
+    parentGroupId?: string,
+    ancestry: string[] = [threadName]
+  ) => {
     for (const [sourceNodeId, sourceNode] of Object.entries(threadSpec.nodes)) {
       sourceNode.failureHandlers.forEach((handler, index) => {
         const handlerSpec = spec.threadSpecs[handler.handlerSpecName]
@@ -136,10 +138,11 @@ export const extractExceptionHandlers = (
           handlerSpecName: handler.handlerSpecName,
           catchLabel: catchLabel(handler),
           rethrows: resumingExits.length === 0,
+          cycle: ancestry.includes(handler.handlerSpecName),
           run: runOf(groupId),
         }
 
-        if (!isExpanded(groupId)) {
+        if (data.cycle || !isExpanded(groupId)) {
           nodes.push({
             id: groupId,
             type: 'exceptionHandlerChip',
@@ -206,7 +209,7 @@ export const extractExceptionHandlers = (
           )
         )
 
-        inline(handlerSpec, childId, groupId, depth + 1)
+        inline(handlerSpec, childId, groupId, [...ancestry, handler.handlerSpecName])
       })
     }
   }
@@ -219,7 +222,7 @@ export const extractExceptionHandlers = (
 /** Every handler group of a thread, expanded, whether or not it is drawn. */
 export const listHandlerGroups = (spec: WorkflowDefinition, threadName: string): ExceptionHandlerData[] =>
   extractExceptionHandlers(spec, threadName, { isExpanded: () => true })
-    .nodes.filter(node => node.type === 'exceptionHandler')
+    .nodes.filter(node => node.type === 'exceptionHandler' || node.data.cycle)
     .map(node => node.data as ExceptionHandlerData)
 
 export const RUN_STATE: Partial<Record<LHStatus, { text: string; className: string }>> = {
@@ -231,12 +234,14 @@ export const RUN_STATE: Partial<Record<LHStatus, { text: string; className: stri
 }
 
 /** The badge a handler shows next to its name, if any. */
-export const handlerBadge = (data: Pick<ExceptionHandlerData, 'run' | 'rethrows'>) =>
-  data.run
-    ? RUN_STATE[data.run.status]
-    : data.rethrows
-      ? { text: 'rethrows', className: 'bg-red-100 text-red-800' }
-      : undefined
+export const handlerBadge = (data: Pick<ExceptionHandlerData, 'run' | 'rethrows' | 'cycle'>) =>
+  data.cycle
+    ? { text: 'cycle: open thread', className: 'bg-amber-100 text-amber-800' }
+    : data.run
+      ? RUN_STATE[data.run.status]
+      : data.rethrows
+        ? { text: 'rethrows', className: 'bg-red-100 text-red-800' }
+        : undefined
 
 // Footprints are estimated from text length like nodeDimensions does,
 // erring wide: 9px mono text runs about 6px a character, 8px

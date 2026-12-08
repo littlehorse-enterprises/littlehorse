@@ -35,6 +35,38 @@ const loadSpec = (): WorkflowDefinition =>
   })
 
 const GROUP = 'handler:1-fail-TASK:0'
+
+it('preserves a deep acyclic chain and represents only a real cycle as a terminal chip', () => {
+  const spec = WfSpec.create({ entrypointThreadName: 't0' })
+  for (let i = 0; i < 7; i++)
+    spec.threadSpecs[`t${i}`] = WfSpec.create({
+      threadSpecs: {
+        x: {
+          nodes: {
+            entry: { node: { oneofKind: 'entrypoint', entrypoint: {} } },
+            task: {
+              node: { oneofKind: 'nop', nop: {} },
+              failureHandlers: i < 6 ? [{ handlerSpecName: `t${i + 1}` }] : [],
+            },
+          },
+        },
+      },
+    }).threadSpecs.x
+  expect(listHandlerGroups(spec, 't0').map(group => group.handlerSpecName)).toEqual([
+    't1',
+    't2',
+    't3',
+    't4',
+    't5',
+    't6',
+  ])
+  spec.threadSpecs.t6.nodes.task.failureHandlers = [FailureHandlerDef.create({ handlerSpecName: 't2' })]
+  const graph = extractExceptionHandlers(spec, 't0', { isExpanded: () => true })
+  const cycles = graph.nodes.filter(node => node.data.cycle)
+  expect(cycles).toHaveLength(1)
+  expect(cycles[0]).toMatchObject({ type: 'exceptionHandlerChip', data: { handlerSpecName: 't2' } })
+  expect(listHandlerGroups(spec, 't0')).toHaveLength(7)
+})
 const HANDLER = 'exn-handler-1-fail-TASK-FAILURE_TYPE_ERROR'
 const handled = { number: 1, status: LHStatus.COMPLETED, failureName: 'TASK_FAILURE', failureMessage: 'Yikes' }
 
