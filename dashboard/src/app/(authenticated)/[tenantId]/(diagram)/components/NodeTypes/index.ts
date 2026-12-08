@@ -49,6 +49,6 @@ export type NodeProps<
 export default Object.fromEntries(
   Object.entries(nodeTypes).map(([type, component]) => [
     type,
-    type === 'nop' || type.startsWith('exceptionHandler') ? component : withFailureHandle(component),
+    type.startsWith('exceptionHandler') ? component : withFailureHandle(component),
   ])
 )
