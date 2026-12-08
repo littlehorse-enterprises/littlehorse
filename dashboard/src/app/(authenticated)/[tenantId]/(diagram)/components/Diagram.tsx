@@ -38,6 +38,7 @@ import { decorateRunEdge, edgeScope, type EdgeScope } from './EdgeTypes/decorate
 import { extractEdges } from './EdgeTypes/extractEdges'
 import {
   extractExceptionHandlers,
+  handlerDimensionsKey,
   findHandlerRuns,
   listHandlerGroups,
   rootSourceNodeId,
@@ -198,9 +199,14 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     [visibleGroups, expanded, handlerRuns]
   )
 
+  const extracted = useMemo(
+    () => extractDiagram(spec, thread.name, threadSpec, handlerView),
+    [spec, thread.name, threadSpec, handlerView]
+  )
+
   // Showing, hiding, collapsing or expanding a handler changes the graph, so
   // it gets a layout of its own.
-  const layoutKey = `${resetKey}|${visibleGroups.join(',')}|${expanded.filter(id => visibleGroups.includes(id)).join(',')}`
+  const layoutKey = `${resetKey}|${visibleGroups.join(',')}|${expanded.filter(id => visibleGroups.includes(id)).join(',')}|${handlerDimensionsKey(extracted.nodes)}`
 
   // Nodes whose handlers are hidden on the WfSpec page get a marker inviting a closer look.
   const hiddenHandlerSources = useMemo(
@@ -292,7 +298,6 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   useLayoutEffect(() => {
     if (appliedLayoutKey.current === layoutKey) return
     appliedLayoutKey.current = layoutKey
-    const extracted = extractDiagram(spec, thread.name, threadSpec, handlerView)
     const extractedNodes = extracted.nodes.map(node => decorateNode({ ...node, data: { ...node.data, layoutKey } }))
     const extractedEdges = extracted.edges.map(decorateEdge)
 
@@ -328,6 +333,7 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     setEdges(extractedEdges)
   }, [
     layoutKey,
+    extracted,
     resetKey,
     spec,
     thread.name,

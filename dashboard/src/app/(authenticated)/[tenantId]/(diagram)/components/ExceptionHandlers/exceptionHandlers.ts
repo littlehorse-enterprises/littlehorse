@@ -377,3 +377,11 @@ export const findHandlerRuns = (
   }
   return result
 }
+
+/** Only changed dimensions require a new layout; other poll updates decorate in place. */
+export const handlerDimensionsKey = (nodes: Node[]): string =>
+  JSON.stringify(
+    nodes
+      .filter(node => node.type?.startsWith('exceptionHandler'))
+      .map(node => [node.id, node.data.footprint, node.data.labelWidth])
+  )

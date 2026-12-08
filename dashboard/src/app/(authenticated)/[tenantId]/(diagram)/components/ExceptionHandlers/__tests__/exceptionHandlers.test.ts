@@ -14,6 +14,7 @@ import { handlerFrames, layoutDiagram } from '../../graphLayout'
 import { extractNodes } from '../../NodeTypes/extractNodes'
 import {
   chipFootprint,
+  handlerDimensionsKey,
   extractExceptionHandlers,
   findHandlerRuns,
   handlerCatches,
@@ -291,3 +292,28 @@ test('parallel server edges keep their identities but share one synthetic resume
   expect(source.outgoingEdges).toHaveLength(2)
   expect(extractEdges(spec.threadSpecs.entrypoint).filter(edge => edge.source === '1-fail-TASK')).toHaveLength(2)
 })
+
+test.each([false, true])(
+  'polling invalidates layout only when displayed handler dimensions change (expanded: %s)',
+  expanded => {
+    const spec = loadSpec()
+    const extract = (run: typeof handled) =>
+      extractExceptionHandlers(spec, 'entrypoint', {
+        isExpanded: () => expanded,
+        runOf: () => run,
+      }).nodes
+    const before = extract({ ...handled, status: LHStatus.RUNNING, failureName: 'oops' })
+    const unchanged = extract({
+      ...handled,
+      status: LHStatus.RUNNING,
+      failureName: 'oops',
+      failureMessage: 'new detail',
+    })
+    const after = extract({ ...handled, status: LHStatus.ERROR, failureName: 'payment-provider-unavailable' })
+    expect(handlerDimensionsKey(unchanged)).toBe(handlerDimensionsKey(before))
+    expect(handlerDimensionsKey(after)).not.toBe(handlerDimensionsKey(before))
+    expect(expanded ? after[0].data.labelWidth : after[0].data.footprint.w).toBeGreaterThan(
+      expanded ? before[0].data.labelWidth : before[0].data.footprint.w
+    )
+  }
+)
