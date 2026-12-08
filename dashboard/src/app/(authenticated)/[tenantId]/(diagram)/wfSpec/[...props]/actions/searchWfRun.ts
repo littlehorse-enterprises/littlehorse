@@ -24,7 +24,9 @@ export const searchWfRun = async ({
   const wfRunIdList = await client.searchWfRun(requestWithBookmark)
 
   const wfRunData = await Promise.all(
-    wfRunIdList.results.map(wfRunId => getWfRun({ wfRunId, tenantId, includeNodeOutputs: false }))
+    wfRunIdList.results.map(wfRunId =>
+      getWfRun({ wfRunId, tenantId, includeNodeOutputs: false, includeHandlerRuns: false })
+    )
   )
 
   return {

@@ -2,6 +2,7 @@
 import { lhClient } from '@/app/lhClient'
 import {
   InlineWfSpec,
+  LHStatus,
   NodeRun,
   TaskRun,
   TaskRunId,
@@ -97,6 +98,48 @@ it('resolves archived deep links with their node runs', async () => {
   client.listNodeRuns.mockResolvedValue({ results: [node] })
   const result = await getWfRun({ ...props, threadRunNumber: 17 })
   expect(result.wfRun.threadRuns.find(run => run.number === 17)).toMatchObject({ isArchived: true, nodeRuns: [node] })
+})
+
+it('loads an archived failure handler that a failed NodeRun names, so the diagram can draw it', async () => {
+  const spec = await client.getWfSpec()
+  spec.threadSpecs.main.nodes.branch.failureHandlers = [
+    { handlerSpecName: 'handler', failureToCatch: { oneofKind: undefined } },
+  ]
+  const handler = ThreadRun.create({ number: 1, threadSpecName: 'handler', status: LHStatus.COMPLETED })
+  client.getInactiveThreadRun.mockResolvedValue({ threadRun: handler, inactiveReason: { oneofKind: 'archived' } })
+  const failed = NodeRun.create({
+    id: { wfRunId, threadRunNumber: 0, position: 1 },
+    threadSpecName: 'main',
+    nodeName: 'branch',
+    failures: [{ failureName: 'boom', failureHandlerThreadrunId: 1 }],
+  })
+  const handlerNode = NodeRun.create({ id: { wfRunId, threadRunNumber: 1, position: 0 }, threadSpecName: 'handler' })
+  client.listNodeRuns.mockResolvedValue({ results: [failed, handlerNode] })
+
+  const result = await getWfRun(props)
+
+  expect(client.getInactiveThreadRun).toHaveBeenCalledTimes(1)
+  expect(client.getInactiveThreadRun).toHaveBeenCalledWith({ wfRunId, threadRunNumber: 1 })
+  expect(result.wfRun.threadRuns.find(run => run.number === 1)).toMatchObject({
+    isArchived: true,
+    status: LHStatus.COMPLETED,
+    nodeRuns: [handlerNode],
+  })
+})
+
+it('does not look up handlers the WfRun still holds', async () => {
+  client.getWfRun.mockResolvedValue(
+    WfRun.create({
+      id: wfRunId,
+      wfSpecSource: { oneofKind: 'wfSpecId', wfSpecId: { name: 'spec', majorVersion: 0, revision: 0 } },
+      threadRuns: [0, 1].map(number => ThreadRun.create({ number, threadSpecName: 'main' })),
+    })
+  )
+  client.listNodeRuns.mockResolvedValue({
+    results: [NodeRun.create({ failures: [{ failureName: 'boom', failureHandlerThreadrunId: 1 }] })],
+  })
+  await getWfRun(props)
+  expect(client.getInactiveThreadRun).not.toHaveBeenCalled()
 })
 
 it('does not expose queued runs as selectable diagram runs', async () => {
@@ -229,4 +272,84 @@ it('bounds concurrent task fetches and processes every referenced output', async
   expect(maxInFlight).toBeLessThanOrEqual(10)
   expect(client.getTaskRun).toHaveBeenCalledTimes(23)
   expect(Object.keys(result.wfRun.threadRuns[0].nodeOutputValues!)).toHaveLength(23)
+})
+
+it('skips archived handler hydration in lists while keeping only the latest attempt in detail views', async () => {
+  const spec = await client.getWfSpec()
+  spec.threadSpecs.main.nodes.branch.failureHandlers = [
+    { handlerSpecName: 'handler', failureToCatch: { oneofKind: undefined } },
+  ]
+  client.listNodeRuns.mockResolvedValue({
+    results: Array.from({ length: 23 }, (_, index) =>
+      NodeRun.create({
+        id: { wfRunId, threadRunNumber: 0, position: index },
+        nodeName: 'branch',
+        failures: [{ failureHandlerThreadrunId: index + 1 }],
+      })
+    ),
+  })
+  await searchWfRun({ tenantId: 'tenant', bookmarkAsString: undefined, wfSpecName: 'spec', variableFilters: [] })
+  expect(client.getInactiveThreadRun).not.toHaveBeenCalled()
+  await getWfRun(props)
+  expect(client.getInactiveThreadRun).toHaveBeenCalledTimes(1)
+  expect(client.getInactiveThreadRun).toHaveBeenCalledWith({ wfRunId, threadRunNumber: 23 })
+})
+
+it('still hydrates an explicit archived thread when automatic handler hydration is disabled', async () => {
+  await getWfRun({ ...props, includeHandlerRuns: false, threadRunNumber: 17 })
+  expect(client.getInactiveThreadRun).toHaveBeenCalledWith({ wfRunId, threadRunNumber: 17 })
+})
+
+it('hydrates the latest attempt per matching handler, then its nested handlers, only in the selected thread', async () => {
+  const spec = WfSpec.create({
+    entrypointThreadName: 'main',
+    threadSpecs: {
+      main: {
+        nodes: {
+          branch: {
+            failureHandlers: [
+              {
+                handlerSpecName: 'recover',
+                failureToCatch: { oneofKind: 'specificFailure', specificFailure: 'TIMEOUT' },
+              },
+              { handlerSpecName: 'other' },
+            ],
+          },
+        },
+      },
+      recover: { nodes: { nested: { failureHandlers: [{ handlerSpecName: 'leaf' }] } } },
+      other: { nodes: {} },
+      leaf: { nodes: {} },
+    },
+  })
+  client.getWfSpec.mockResolvedValue(spec)
+  const failed = (
+    threadRunNumber: number,
+    position: number,
+    nodeName: string,
+    handler: number,
+    failureName = 'TIMEOUT'
+  ) =>
+    NodeRun.create({
+      id: { wfRunId, threadRunNumber, position },
+      nodeName,
+      failures: [{ failureName, failureHandlerThreadrunId: handler }],
+    })
+  client.listNodeRuns.mockResolvedValue({
+    results: [
+      ...Array.from({ length: 1000 }, (_, i) => failed(0, i, 'branch', i + 1)),
+      failed(0, 1001, 'branch', 1002, 'CUSTOM'),
+      failed(1000, 0, 'nested', 1003),
+      failed(9000, 0, 'branch', 9001),
+    ],
+  })
+  client.getInactiveThreadRun.mockImplementation(async ({ threadRunNumber }) => ({
+    inactiveReason: { oneofKind: 'archived' },
+    threadRun: ThreadRun.create({
+      number: threadRunNumber,
+      threadSpecName: threadRunNumber === 1000 ? 'recover' : threadRunNumber === 1002 ? 'other' : 'leaf',
+    }),
+  }))
+  await getWfRun({ ...props, threadRunNumber: 0 })
+  expect(client.getInactiveThreadRun.mock.calls.map(([id]) => id.threadRunNumber)).toEqual([1000, 1002, 1003])
 })
