@@ -188,7 +188,7 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
                     .build();
         }
 
-        if (!manager.tryToDeleteRemainingTaskRunsFor(wfRunId, maxDeletesInOneCommand)) {
+        if (!manager.tryToDeleteTaskStateFor(wfRunId, maxDeletesInOneCommand)) {
             return DeleteWfRunBookmark.newBuilder()
                     .setLastThreadRunNumber(Integer.MAX_VALUE)
                     .build();
