@@ -47,6 +47,7 @@ import {
 import { getNodeRunsList, LayoutManager, NodeRunsResolver } from './LayoutManager'
 import nodeTypes from './NodeTypes'
 import { extractNodes, getNodeAfterEntrypoint } from './NodeTypes/extractNodes'
+import { useHandlerInspection } from '../hooks/useHandlerInspection'
 import { Sidebar } from './Sidebar'
 import { ThreadPanel } from './ThreadPanel'
 
@@ -305,7 +306,9 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     // LayoutManager re-lay it out in place.
     if (appliedResetKey.current === resetKey) {
       setNodes(current => {
-        const selected = new Set(current.filter(n => n.selected).map(n => n.id))
+        // Sidebar navigation updates React Flow's store before controlled nodes.
+        // The shared selection is authoritative when handler visibility relays out.
+        const selected = new Set(node ? [node.id] : current.filter(n => n.selected).map(n => n.id))
         return extractedNodes.map(n => (selected.has(n.id) ? { ...n, selected: true } : n))
       })
       setEdges(extractedEdges)
@@ -332,6 +335,7 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     setNodes(extractedNodes)
     setEdges(extractedEdges)
   }, [
+    node,
     layoutKey,
     extracted,
     resetKey,
@@ -373,17 +377,11 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     if (selectedNodes.length === 0) setNode(undefined)
   }, [])
 
-  // WfSpec page: selecting a node shows its handlers (and hides the last
-  // node's). Clicks inside a handler box keep it open.
-  const onNodeClick = useCallback(
-    (_event: unknown, clicked: RFNode) => {
-      if (wfRun || clicked.data?.groupId || clicked.type?.startsWith('exceptionHandler')) return
-      const hasHandlers = handlerGroups.some(group => !group.parentGroupId && group.sourceNodeId === clicked.id)
-      const next = hasHandlers ? clicked.id : undefined
-      if (next !== inspected) updateHandlerState(current => ({ ...current, inspected: next }))
-    },
-    [wfRun, handlerGroups, inspected, updateHandlerState]
+  const inspect = useCallback(
+    (id: string | undefined) => updateHandlerState(current => ({ ...current, inspected: id })),
+    [updateHandlerState]
   )
+  useHandlerInspection(node, !wfRun, handlerGroups, inspected, inspect)
 
   const verb =
     wfRun?.status === LHStatus.RUNNING
@@ -470,7 +468,6 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
             snapToGrid={true}
             onMoveEnd={onMoveEnd}
             onSelectionChange={onSelectionChange}
-            onNodeClick={onNodeClick}
           >
             <Controls />
             {!wfRun && handlerGroups.length > 0 && (
