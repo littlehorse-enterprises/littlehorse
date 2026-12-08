@@ -163,7 +163,8 @@ public interface UserTaskDefOrBuilder extends
 
   /**
    * <pre>
-   * The exact StructDef that defines the result of a UserTaskRun.
+   * The result StructDef name and minimum version. Each new UserTaskRun pins the
+   * latest version of that StructDef when it is created.
    * Unset for legacy UserTaskDefs that use fields.
    * </pre>
    *
@@ -173,7 +174,8 @@ public interface UserTaskDefOrBuilder extends
   boolean hasResultStructDefId();
   /**
    * <pre>
-   * The exact StructDef that defines the result of a UserTaskRun.
+   * The result StructDef name and minimum version. Each new UserTaskRun pins the
+   * latest version of that StructDef when it is created.
    * Unset for legacy UserTaskDefs that use fields.
    * </pre>
    *
@@ -183,7 +185,8 @@ public interface UserTaskDefOrBuilder extends
   io.littlehorse.sdk.common.proto.StructDefId getResultStructDefId();
   /**
    * <pre>
-   * The exact StructDef that defines the result of a UserTaskRun.
+   * The result StructDef name and minimum version. Each new UserTaskRun pins the
+   * latest version of that StructDef when it is created.
    * Unset for legacy UserTaskDefs that use fields.
    * </pre>
    *

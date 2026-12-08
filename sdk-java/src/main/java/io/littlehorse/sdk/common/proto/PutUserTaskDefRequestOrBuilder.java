@@ -123,7 +123,8 @@ public interface PutUserTaskDefRequestOrBuilder extends
 
   /**
    * <pre>
-   * The exact StructDef that defines the result of this UserTaskDef.
+   * The result StructDef name and minimum version. Register this StructDef before
+   * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -132,7 +133,8 @@ public interface PutUserTaskDefRequestOrBuilder extends
   boolean hasResultStructDefId();
   /**
    * <pre>
-   * The exact StructDef that defines the result of this UserTaskDef.
+   * The result StructDef name and minimum version. Register this StructDef before
+   * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -141,7 +143,8 @@ public interface PutUserTaskDefRequestOrBuilder extends
   io.littlehorse.sdk.common.proto.StructDefId getResultStructDefId();
   /**
    * <pre>
-   * The exact StructDef that defines the result of this UserTaskDef.
+   * The result StructDef name and minimum version. Register this StructDef before
+   * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>

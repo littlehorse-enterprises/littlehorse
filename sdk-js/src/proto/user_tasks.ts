@@ -63,7 +63,8 @@ export interface UserTaskDef {
      */
     createdAt?: Timestamp;
     /**
-     * The exact StructDef that defines the result of a UserTaskRun.
+     * The result StructDef name and minimum version. Each new UserTaskRun pins the
+     * latest version of that StructDef when it is created.
      * Unset for legacy UserTaskDefs that use fields.
      *
      * @generated from protobuf field: littlehorse.StructDefId result_struct_def_id = 6
@@ -217,14 +218,15 @@ export interface UserTaskRun {
     /**
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      *
      * @generated from protobuf field: littlehorse.VariableValue output = 13
      */
     output?: VariableValue;
     /**
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      *
      * @generated from protobuf field: littlehorse.StructDefId result_struct_def_id = 14
      */
@@ -305,7 +307,8 @@ export interface CompleteUserTaskRunRequest {
     userId: string;
     /**
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      *
      * @generated from protobuf field: littlehorse.VariableValue output = 4
      */
@@ -351,9 +354,9 @@ export interface SaveUserTaskRunProgressRequest {
      */
     policy: SaveUserTaskRunProgressRequest_SaveUserTaskRunAssignmentPolicy;
     /**
-     * Partial output of a struct-backed UserTaskRun. Must contain a Struct with
-     * the UserTaskDef's result_struct_def_id. Missing top-level fields are allowed;
-     * supplied fields must conform to their definitions. Replaces saved progress.
+     * Partial Struct that replaces saved progress. If the Struct includes a
+     * struct_def_id, it must match UserTaskRun.result_struct_def_id exactly.
+     * Top-level fields may be omitted. Supplied fields must match the run's schema.
      *
      * @generated from protobuf field: littlehorse.VariableValue output = 5
      */

@@ -254,7 +254,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
   /**
    * <pre>
    * The output of a struct-backed UserTaskRun. Must contain a Struct value
-   * compatible with UserTaskDef.result_struct_def_id.
+   * compatible with UserTaskRun.result_struct_def_id. For runs created before
+   * schema pinning, completion uses UserTaskDef.result_struct_def_id.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 4;</code>
@@ -267,7 +268,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
   /**
    * <pre>
    * The output of a struct-backed UserTaskRun. Must contain a Struct value
-   * compatible with UserTaskDef.result_struct_def_id.
+   * compatible with UserTaskRun.result_struct_def_id. For runs created before
+   * schema pinning, completion uses UserTaskDef.result_struct_def_id.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 4;</code>
@@ -280,7 +282,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
   /**
    * <pre>
    * The output of a struct-backed UserTaskRun. Must contain a Struct value
-   * compatible with UserTaskDef.result_struct_def_id.
+   * compatible with UserTaskRun.result_struct_def_id. For runs created before
+   * schema pinning, completion uses UserTaskDef.result_struct_def_id.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1189,7 +1192,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1201,7 +1205,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1217,7 +1222,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1238,7 +1244,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1257,7 +1264,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1283,7 +1291,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1301,7 +1310,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1314,7 +1324,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>
@@ -1330,7 +1341,8 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     /**
      * <pre>
      * The output of a struct-backed UserTaskRun. Must contain a Struct value
-     * compatible with UserTaskDef.result_struct_def_id.
+     * compatible with UserTaskRun.result_struct_def_id. For runs created before
+     * schema pinning, completion uses UserTaskDef.result_struct_def_id.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 4;</code>

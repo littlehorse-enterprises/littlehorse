@@ -575,7 +575,8 @@ message PutUserTaskDefRequest {
   // execution. Fine to store up to a few KB of text here.
   optional string description = 3;
 
-  // The exact StructDef that defines the result of this UserTaskDef.
+  // The result StructDef name and minimum version. Register this StructDef before
+  // creating the UserTaskDef. Each new UserTaskRun pins the latest version.
   StructDefId result_struct_def_id = 4;
 
   // Optional FormDef with UI metadata for collecting the result.

@@ -681,7 +681,8 @@ type PutUserTaskDefRequest struct {
 	// Optional metadata field to store user-defined data. Does not impact workflow
 	// execution. Fine to store up to a few KB of text here.
 	Description *string `protobuf:"bytes,3,opt,name=description,proto3,oneof" json:"description,omitempty"`
-	// The exact StructDef that defines the result of this UserTaskDef.
+	// The result StructDef name and minimum version. Register this StructDef before
+	// creating the UserTaskDef. Each new UserTaskRun pins the latest version.
 	ResultStructDefId *StructDefId `protobuf:"bytes,4,opt,name=result_struct_def_id,json=resultStructDefId,proto3" json:"result_struct_def_id,omitempty"`
 	// Optional FormDef with UI metadata for collecting the result.
 	FormDef *FormDefReference `protobuf:"bytes,5,opt,name=form_def,json=formDef,proto3,oneof" json:"form_def,omitempty"`

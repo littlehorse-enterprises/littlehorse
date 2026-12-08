@@ -329,7 +329,8 @@ export interface PutUserTaskDefRequest {
      */
     description?: string;
     /**
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      *
      * @generated from protobuf field: littlehorse.StructDefId result_struct_def_id = 4
      */

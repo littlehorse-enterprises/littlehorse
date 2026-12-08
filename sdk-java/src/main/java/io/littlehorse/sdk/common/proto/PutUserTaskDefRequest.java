@@ -240,7 +240,8 @@ private static final long serialVersionUID = 0L;
   private io.littlehorse.sdk.common.proto.StructDefId resultStructDefId_;
   /**
    * <pre>
-   * The exact StructDef that defines the result of this UserTaskDef.
+   * The result StructDef name and minimum version. Register this StructDef before
+   * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -252,7 +253,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * The exact StructDef that defines the result of this UserTaskDef.
+   * The result StructDef name and minimum version. Register this StructDef before
+   * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -264,7 +266,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * The exact StructDef that defines the result of this UserTaskDef.
+   * The result StructDef name and minimum version. Register this StructDef before
+   * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1368,7 +1371,8 @@ private static final long serialVersionUID = 0L;
         io.littlehorse.sdk.common.proto.StructDefId, io.littlehorse.sdk.common.proto.StructDefId.Builder, io.littlehorse.sdk.common.proto.StructDefIdOrBuilder> resultStructDefIdBuilder_;
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1379,7 +1383,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1394,7 +1399,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1414,7 +1420,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1432,7 +1439,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1457,7 +1465,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1474,7 +1483,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1486,7 +1496,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>
@@ -1501,7 +1512,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * The exact StructDef that defines the result of this UserTaskDef.
+     * The result StructDef name and minimum version. Register this StructDef before
+     * creating the UserTaskDef. Each new UserTaskRun pins the latest version.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 4;</code>

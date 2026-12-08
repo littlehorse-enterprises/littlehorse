@@ -142,9 +142,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue);
 
   /**
    * <pre>
-   * Partial output of a struct-backed UserTaskRun. Must contain a Struct with
-   * the UserTaskDef's result_struct_def_id. Missing top-level fields are allowed;
-   * supplied fields must conform to their definitions. Replaces saved progress.
+   * Partial Struct that replaces saved progress. If the Struct includes a
+   * struct_def_id, it must match UserTaskRun.result_struct_def_id exactly.
+   * Top-level fields may be omitted. Supplied fields must match the run's schema.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 5;</code>
@@ -153,9 +153,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue);
   boolean hasOutput();
   /**
    * <pre>
-   * Partial output of a struct-backed UserTaskRun. Must contain a Struct with
-   * the UserTaskDef's result_struct_def_id. Missing top-level fields are allowed;
-   * supplied fields must conform to their definitions. Replaces saved progress.
+   * Partial Struct that replaces saved progress. If the Struct includes a
+   * struct_def_id, it must match UserTaskRun.result_struct_def_id exactly.
+   * Top-level fields may be omitted. Supplied fields must match the run's schema.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 5;</code>
@@ -164,9 +164,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue);
   io.littlehorse.sdk.common.proto.VariableValue getOutput();
   /**
    * <pre>
-   * Partial output of a struct-backed UserTaskRun. Must contain a Struct with
-   * the UserTaskDef's result_struct_def_id. Missing top-level fields are allowed;
-   * supplied fields must conform to their definitions. Replaces saved progress.
+   * Partial Struct that replaces saved progress. If the Struct includes a
+   * struct_def_id, it must match UserTaskRun.result_struct_def_id exactly.
+   * Top-level fields may be omitted. Supplied fields must match the run's schema.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 5;</code>

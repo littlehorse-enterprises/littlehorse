@@ -153,7 +153,8 @@ type UserTaskDef struct {
 	Fields []*UserTaskField `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
 	// The time the UserTaskDef was created.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The exact StructDef that defines the result of a UserTaskRun.
+	// The result StructDef name and minimum version. Each new UserTaskRun pins the
+	// latest version of that StructDef when it is created.
 	// Unset for legacy UserTaskDefs that use fields.
 	ResultStructDefId *StructDefId `protobuf:"bytes,6,opt,name=result_struct_def_id,json=resultStructDefId,proto3" json:"result_struct_def_id,omitempty"`
 	// Optional `FormDef` with UI metadata for collecting the result.
@@ -384,10 +385,11 @@ type UserTaskRun struct {
 	Epoch int32 `protobuf:"varint,12,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// The current output of a Struct-backed UserTaskRun. While the task is in
 	// progress, the Struct may omit top-level fields. Once the task is DONE, the
-	// Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+	// Struct is complete and compatible with the run's result schema.
 	Output *VariableValue `protobuf:"bytes,13,opt,name=output,proto3" json:"output,omitempty"`
-	// Used by clients to render fields and by the server to validate submissions.
-	// Unset for legacy field-backed runs and runs without a result schema.
+	// The exact result StructDef version pinned when the run was created. Use this
+	// schema to render fields and validate submissions. Unset on runs created
+	// before schema pinning and on tasks without a result StructDef.
 	ResultStructDefId *StructDefId `protobuf:"bytes,14,opt,name=result_struct_def_id,json=resultStructDefId,proto3" json:"result_struct_def_id,omitempty"`
 	// The resolved form, if the UserTaskDef references a `FormDef`.
 	Form *Form `protobuf:"bytes,15,opt,name=form,proto3" json:"form,omitempty"`
@@ -624,7 +626,8 @@ type CompleteUserTaskRunRequest struct {
 	// The ID of the user who executed the task.
 	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// The output of a struct-backed UserTaskRun. Must contain a Struct value
-	// compatible with UserTaskDef.result_struct_def_id.
+	// compatible with UserTaskRun.result_struct_def_id. For runs created before
+	// schema pinning, completion uses UserTaskDef.result_struct_def_id.
 	Output *VariableValue `protobuf:"bytes,4,opt,name=output,proto3" json:"output,omitempty"`
 }
 
@@ -711,9 +714,9 @@ type SaveUserTaskRunProgressRequest struct {
 	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// Configures how to handle `UserTaskRun` ownership when saving it.
 	Policy SaveUserTaskRunProgressRequest_SaveUserTaskRunAssignmentPolicy `protobuf:"varint,4,opt,name=policy,proto3,enum=littlehorse.SaveUserTaskRunProgressRequest_SaveUserTaskRunAssignmentPolicy" json:"policy,omitempty"`
-	// Partial output of a struct-backed UserTaskRun. Must contain a Struct with
-	// the UserTaskDef's result_struct_def_id. Missing top-level fields are allowed;
-	// supplied fields must conform to their definitions. Replaces saved progress.
+	// Partial Struct that replaces saved progress. If the Struct includes a
+	// struct_def_id, it must match UserTaskRun.result_struct_def_id exactly.
+	// Top-level fields may be omitted. Supplied fields must match the run's schema.
 	Output *VariableValue `protobuf:"bytes,5,opt,name=output,proto3" json:"output,omitempty"`
 }
 

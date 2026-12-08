@@ -652,7 +652,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
    * <pre>
    * The current output of a Struct-backed UserTaskRun. While the task is in
    * progress, the Struct may omit top-level fields. Once the task is DONE, the
-   * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+   * Struct is complete and compatible with the run's result schema.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 13;</code>
@@ -666,7 +666,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
    * <pre>
    * The current output of a Struct-backed UserTaskRun. While the task is in
    * progress, the Struct may omit top-level fields. Once the task is DONE, the
-   * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+   * Struct is complete and compatible with the run's result schema.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 13;</code>
@@ -680,7 +680,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
    * <pre>
    * The current output of a Struct-backed UserTaskRun. While the task is in
    * progress, the Struct may omit top-level fields. Once the task is DONE, the
-   * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+   * Struct is complete and compatible with the run's result schema.
    * </pre>
    *
    * <code>.littlehorse.VariableValue output = 13;</code>
@@ -694,8 +694,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
   private io.littlehorse.sdk.common.proto.StructDefId resultStructDefId_;
   /**
    * <pre>
-   * Used by clients to render fields and by the server to validate submissions.
-   * Unset for legacy field-backed runs and runs without a result schema.
+   * The exact result StructDef version pinned when the run was created. Use this
+   * schema to render fields and validate submissions. Unset on runs created
+   * before schema pinning and on tasks without a result StructDef.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -707,8 +708,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
   }
   /**
    * <pre>
-   * Used by clients to render fields and by the server to validate submissions.
-   * Unset for legacy field-backed runs and runs without a result schema.
+   * The exact result StructDef version pinned when the run was created. Use this
+   * schema to render fields and validate submissions. Unset on runs created
+   * before schema pinning and on tasks without a result StructDef.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -720,8 +722,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
   }
   /**
    * <pre>
-   * Used by clients to render fields and by the server to validate submissions.
-   * Unset for legacy field-backed runs and runs without a result schema.
+   * The exact result StructDef version pinned when the run was created. Use this
+   * schema to render fields and validate submissions. Unset on runs created
+   * before schema pinning and on tasks without a result StructDef.
    * </pre>
    *
    * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3253,7 +3256,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3266,7 +3269,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3283,7 +3286,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3305,7 +3308,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3325,7 +3328,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3352,7 +3355,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3371,7 +3374,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3385,7 +3388,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3402,7 +3405,7 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
      * <pre>
      * The current output of a Struct-backed UserTaskRun. While the task is in
      * progress, the Struct may omit top-level fields. Once the task is DONE, the
-     * Struct is complete and compatible with UserTaskDef.result_struct_def_id.
+     * Struct is complete and compatible with the run's result schema.
      * </pre>
      *
      * <code>.littlehorse.VariableValue output = 13;</code>
@@ -3426,8 +3429,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
         io.littlehorse.sdk.common.proto.StructDefId, io.littlehorse.sdk.common.proto.StructDefId.Builder, io.littlehorse.sdk.common.proto.StructDefIdOrBuilder> resultStructDefIdBuilder_;
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3438,8 +3442,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3454,8 +3459,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3475,8 +3481,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3494,8 +3501,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3520,8 +3528,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3538,8 +3547,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3551,8 +3561,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
@@ -3567,8 +3578,9 @@ io.littlehorse.sdk.common.proto.VariableValue defaultValue) {
     }
     /**
      * <pre>
-     * Used by clients to render fields and by the server to validate submissions.
-     * Unset for legacy field-backed runs and runs without a result schema.
+     * The exact result StructDef version pinned when the run was created. Use this
+     * schema to render fields and validate submissions. Unset on runs created
+     * before schema pinning and on tasks without a result StructDef.
      * </pre>
      *
      * <code>.littlehorse.StructDefId result_struct_def_id = 14;</code>
