@@ -280,3 +280,14 @@ test('a collapsed handler lays out', async () => {
   expect(boxes.get(GROUP)).toBeDefined()
   expect(routes.get(`${GROUP}/throw`)).toBeDefined()
 })
+
+test('parallel server edges keep their identities but share one synthetic resume target', () => {
+  const spec = loadSpec()
+  const source = spec.threadSpecs.entrypoint.nodes['1-fail-TASK']
+  source.outgoingEdges.push({ ...source.outgoingEdges[0] })
+  const { edges } = extractExceptionHandlers(spec, 'entrypoint', { isExpanded: () => true })
+  expect(edges.filter(edge => edge.data?.isResumeEdge)).toHaveLength(1)
+  expect(new Set(edges.map(edge => edge.id)).size).toBe(edges.length)
+  expect(source.outgoingEdges).toHaveLength(2)
+  expect(extractEdges(spec.threadSpecs.entrypoint).filter(edge => edge.source === '1-fail-TASK')).toHaveLength(2)
+})

@@ -154,7 +154,7 @@ export const extractExceptionHandlers = (
         if (!entrypointId) return
         const isExit = (id: string) => handlerSpec.nodes[id]?.node.oneofKind === 'exit'
         const resumingExits = Object.keys(handlerSpec.nodes).filter(id => isExit(id) && !isFailingExit(handlerSpec, id))
-        const resumeTargets = sourceNode.outgoingEdges.map(next => idOf(next.sinkNodeName))
+        const resumeTargets = [...new Set(sourceNode.outgoingEdges.map(next => idOf(next.sinkNodeName)))]
 
         const data: ExceptionHandlerData = {
           groupId,
