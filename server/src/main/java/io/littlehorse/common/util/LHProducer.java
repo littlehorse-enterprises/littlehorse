@@ -3,6 +3,8 @@ package io.littlehorse.common.util;
 import io.grpc.Status;
 import io.littlehorse.common.exceptions.LHApiException;
 import io.littlehorse.common.model.AbstractCommand;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.binder.kafka.KafkaClientMetrics;
 import java.io.Closeable;
 import java.util.List;
 import java.util.Properties;
@@ -28,6 +30,10 @@ public class LHProducer implements Closeable {
 
     public LHProducer(Producer<String, Bytes> prod) {
         this.prod = prod;
+    }
+
+    public KafkaClientMetrics createMetrics(Iterable<Tag> tags) {
+        return new KafkaClientMetrics(prod, tags);
     }
 
     /**
