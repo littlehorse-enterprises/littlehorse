@@ -43,13 +43,27 @@ export const decorateRunEdge = (
     isResumeEdge,
     handlerGroupId,
     resumeFromNodeId,
+    resumeSourceNodeId,
+    resumeParentGroupId,
   } = edge.data
   const scope = scopeOf(handlerGroupId)
   if (isExceptionEdge) return { ...edge, data: { ...edge.data, fade: !runOf(handlerGroupId!) } }
   if (isResumeEdge) {
-    // Only the exit the handler actually reached resumed the parent.
+    // Match the particular failed visit, not transitions from other loop iterations.
+    const run = runOf(handlerGroupId!)
+    const parent = scopeOf(resumeParentGroupId)
+    const source = parent?.nodeRuns?.find(
+      nodeRun =>
+        nodeRun.nodeName === resumeSourceNodeId &&
+        nodeRun.failures.some(failure => failure.failureHandlerThreadrunId === run?.number)
+    )
+    const target = edge.target.slice(parent?.prefix.length ?? 0)
+    const transitioned =
+      source?.id !== undefined &&
+      parent?.nodeRuns?.some(nodeRun => nodeRun.id?.position === source.id!.position + 1 && nodeRun.nodeName === target)
     const resumed =
-      runOf(handlerGroupId!)?.status === LHStatus.COMPLETED &&
+      run?.status === LHStatus.COMPLETED &&
+      transitioned &&
       !!scope?.nodeRuns?.some(nodeRun => nodeRun.nodeName === resumeFromNodeId)
     return { ...edge, data: { ...edge.data, fade: !resumed } }
   }

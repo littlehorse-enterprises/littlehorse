@@ -102,6 +102,12 @@ test("the open thread's branches still read its own ThreadRun", () => {
 })
 
 test('only the resume edge from the exit the handler reached is highlighted', () => {
+  const parent = edgeScope(parentSpec, '', {
+    nodeRuns: [
+      NodeRun.create({ nodeName: 'throwing', id: { position: 0 }, failures: [{ failureHandlerThreadrunId: 1 }] }),
+      NodeRun.create({ nodeName: '6-complete-EXIT', id: { position: 1 } }),
+    ],
+  })
   const resume = (exit: string) => ({
     id: `${GROUP}/resume-${exit}`,
     source: `${GROUP}/${exit}`,
@@ -111,6 +117,7 @@ test('only the resume edge from the exit the handler reached is highlighted', ()
       isResumeEdge: true,
       handlerGroupId: GROUP,
       resumeFromNodeId: exit,
+      resumeSourceNodeId: 'throwing',
     },
   })
   const fades = (run?: typeof handled) =>
@@ -118,7 +125,7 @@ test('only the resume edge from the exit the handler reached is highlighted', ()
       edge =>
         decorateRunEdge(
           edge,
-          groupId => scopes.get(groupId),
+          groupId => (groupId ? scopes.get(groupId) : parent),
           () => run
         ).data?.fade
     )
@@ -127,3 +134,41 @@ test('only the resume edge from the exit the handler reached is highlighted', ()
   expect(fades({ ...handled, status: LHStatus.RUNNING })).toEqual([true, true])
   expect(fades(undefined)).toEqual([true, true])
 })
+
+test.each([undefined, 'outer'])(
+  'resume targets use the matching parent visit, including nested handlers (%s)',
+  parentGroup => {
+    const parent = edgeScope(parentSpec, parentGroup ? `${parentGroup}/` : '', {
+      nodeRuns: [
+        NodeRun.create({ nodeName: 'throwing', id: { position: 0 }, failures: [{ failureHandlerThreadrunId: 1 }] }),
+        NodeRun.create({ nodeName: 'old-target', id: { position: 1 } }),
+        NodeRun.create({ nodeName: 'throwing', id: { position: 10 }, failures: [{ failureHandlerThreadrunId: 2 }] }),
+        NodeRun.create({ nodeName: 'new-target', id: { position: 11 } }),
+      ],
+    })
+    const handler = edgeScope(handlerSpec, `${GROUP}/`, { nodeRuns: visits(2, 'exit') })
+    const fade = (target: string, number = 2) =>
+      decorateRunEdge(
+        {
+          id: target,
+          source: `${GROUP}/exit`,
+          target: `${parent.prefix}${target}`,
+          data: {
+            ...EdgeProto.create(),
+            isResumeEdge: true,
+            handlerGroupId: GROUP,
+            resumeFromNodeId: 'exit',
+            resumeSourceNodeId: 'throwing',
+            resumeParentGroupId: parentGroup,
+          },
+        },
+        id => (id === GROUP ? handler : id === parentGroup ? parent : undefined),
+        () => ({ ...handled, number })
+      ).data?.fade
+    expect(fade('old-target')).toBe(true)
+    expect(fade('new-target')).toBe(false)
+    expect(fade('new-target', 99)).toBe(true)
+    parent.nodeRuns = parent.nodeRuns?.filter(n => n.id?.position !== 11)
+    expect(fade('new-target')).toBe(true)
+  }
+)

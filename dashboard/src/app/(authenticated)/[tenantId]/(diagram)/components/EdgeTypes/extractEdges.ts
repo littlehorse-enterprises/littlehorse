@@ -9,6 +9,9 @@ export type DiagramEdgeData = EdgeProto & {
   isResumeEdge?: boolean
   /** A resume edge's handler exit, by its id in the handler ThreadSpec. */
   resumeFromNodeId?: string
+  /** The throwing node and its containing handler, if nested. */
+  resumeSourceNodeId?: string
+  resumeParentGroupId?: string
   handlerGroupId?: string
   fade?: boolean
   nodeOutputValues?: Record<string, VariableValue>
