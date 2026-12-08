@@ -2,6 +2,7 @@ package io.littlehorse.server.monitoring.metrics;
 
 import io.micrometer.core.instrument.config.MeterFilterReply;
 import java.util.List;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -72,44 +73,40 @@ public final class ServerFilterRules {
             deny("lh_subcommands_processed"));
 
     // relevance ordered
-    public static final List<ServerFilterRule> DEBUG_RULES = List.of(
-            // TODO: Wait for KIP-869 and gather state restoration metrics.
-            accept("lh_in_memory_task_queue_size"),
-            accept("lh_cache_size"),
+    public static final List<ServerFilterRule> DEBUG_RULES = Stream.of(
+                    List.of(
+                            // TODO: Wait for KIP-869 and gather state restoration metrics.
+                            accept("lh_in_memory_task_queue_size"),
+                            accept("lh_cache_size"),
 
-            // Kafka Streams State Stuff
-            accept("kafka_stream_state_compaction_pending"),
-            accept("kafka_stream_state_write_stall"),
-            accept("kafka_stream_state_bytes"),
-            accept("kafka_stream_state_total_sst"),
-            accept("kafka_stream_state_live_sst"),
-            accept("kafka_stream_state_put_latency"),
-            accept("kafka_stream_state_get_latency"),
+                            // Additional Kafka Streams State Metrics
+                            accept("kafka_stream_state_num_live_versions"),
+                            accept("kafka_stream_state_cur_size_active_mem_table"),
+                            accept("kafka_stream_state_cur_size_all_mem_tables"),
+                            accept("kafka_stream_state_num_entries_active_mem_table"),
+                            accept("kafka_stream_state_num_entries_imm_mem_tables"),
+                            accept("kafka_stream_state_estimate_num_keys"),
+                            accept("kafka_stream_state_num_running_flushes"),
 
-            // Kafka Consumer Metrics
-            accept("kafka_consumer_coordinator_rebalance"),
-            accept("kafka_consumer_coordinator_last_rebalance_seconds_ago"),
-            accept("kafka_consumer_incoming_byte_rate"),
-            accept("kafka_consumer_fetch_manager_records_lag"),
-            accept("kafka_consumer_fetch_manager_fetch_throttle_time"),
-            accept("kafka_consumer_fetch_manager_fetch_latency_avg"),
-            accept("kafka_consumer_request"),
-            accept("kafka_consumer_time_between_poll"),
+                            // Additional Kafka Producer Metrics
+                            accept("kafka_producer_bufferpool_wait_ratio"),
+                            accept("kafka_producer_connection_count"),
 
-            // Producer Metrics
-            accept("kafka_producer_batch_size"),
-            accept("kafka_producer_request"),
-            accept("kafka_producer_outgoing_byte"),
-            accept("kafka_producer_record_error"),
+                            // Additional Kafka Consumer Metrics
+                            accept("kafka_consumer_coordinator_heartbeat_response_time_max"),
+                            accept("kafka_consumer_coordinator_last_heartbeat_seconds_ago"),
+                            accept("kafka_consumer_connection_count"),
 
-            // Filter metrics to reduce
-            deny("kafka_stream_state"),
-            accept("kafka_stream_state_"),
-            accept("kafka_stream_task"),
-            deny("kafka_stream_processor"),
-            deny("kafka_producer"),
-            deny("kafka_consumer"),
-            deny("kafka_admin"));
+                            // Filter metrics to reduce
+                            accept("kafka_stream_task"),
+                            deny("kafka_stream_processor"),
+                            deny("kafka_admin")),
+                    // DEBUG-only accepts must precede INFO's copied fallback denies.
+                    copyAllByPrefixFrom(INFO_RULES, "kafka_stream_state_"),
+                    copyAllByPrefixFrom(INFO_RULES, "kafka_producer"),
+                    copyAllByPrefixFrom(INFO_RULES, "kafka_consumer"))
+            .flatMap(List::stream)
+            .toList();
 
     // Allow everything except metrics that can report negative values as it breaks the exporter
     public static final List<ServerFilterRule> TRACE_RULES = List.of(
@@ -123,6 +120,13 @@ public final class ServerFilterRules {
 
     public static ServerFilterRule deny(String prefix) {
         return new ServerFilterRule(prefix, MeterFilterReply.DENY);
+    }
+
+    public static List<ServerFilterRule> copyAllByPrefixFrom(List<ServerFilterRule> other, String prefix) {
+        String normalizedPrefix = prefix.replace('_', '.');
+        return other.stream()
+                .filter(rule -> rule.getPrefix().startsWith(normalizedPrefix))
+                .toList();
     }
 
     public static List<ServerFilterRule> fromLevel(String level) {
