@@ -1,12 +1,12 @@
 package io.littlehorse.sdk.wfsdk.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.google.gson.annotations.SerializedName;
 import io.littlehorse.sdk.common.config.LHConfig;
 import io.littlehorse.sdk.common.exception.LHWfSpecBuilderException;
 import io.littlehorse.sdk.common.proto.Edge;
@@ -16,6 +16,7 @@ import io.littlehorse.sdk.common.proto.InlineStruct;
 import io.littlehorse.sdk.common.proto.Node;
 import io.littlehorse.sdk.common.proto.PutWfSpecRequest;
 import io.littlehorse.sdk.common.proto.StructField;
+import io.littlehorse.sdk.common.proto.ThreadSpec;
 import io.littlehorse.sdk.common.proto.ThreadVarDef;
 import io.littlehorse.sdk.common.proto.TypeDefinition;
 import io.littlehorse.sdk.common.proto.VariableMutation;
@@ -50,6 +51,11 @@ public class WfRunVariableImplTest {
         @LHEnumValueDef(1)
         NORTH,
         @LHEnumValueDef(1)
+        EAST
+    }
+
+    enum SerializedNameDirection {
+        @SerializedName("east")
         EAST
     }
 
@@ -455,19 +461,18 @@ public class WfRunVariableImplTest {
 
     @Test
     void shouldRejectInvalidInlineEnumSchema() {
-        assertThatThrownBy(() -> Workflow.newWorkflow(
-                                "my-workflow",
-                                thread -> {
-                                    thread.declareInlineEnum("bad-direction", BadDirection.class);
-                                },
-                                new LHConfig())
-                        .compileWorkflow())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Duplicate enum backing value: 1");
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> Workflow.newWorkflow(
+                        "my-workflow",
+                        thread -> {
+                            thread.declareInlineEnum("bad-direction", BadDirection.class);
+                        },
+                        new LHConfig())
+                .compileWorkflow());
+        assertThat(ex.getMessage()).isEqualTo("Duplicate enum backing value: 1");
     }
 
     @Test
-    void shouldSendStructBuilderEnumFieldAsStrLiteral() {
+    void shouldSendStructBuilderEnumFieldAsEnumLiteral() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
@@ -491,8 +496,8 @@ public class WfRunVariableImplTest {
                 .getFieldsOrThrow("direction")
                 .getSimpleValue()
                 .getLiteralValue();
-        assertThat(field.getValueCase()).isEqualTo(VariableValue.ValueCase.STR);
-        assertThat(field.getStr()).isEqualTo("EAST");
+        assertThat(field.getValueCase()).isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(field.getEnum().getName()).isEqualTo("EAST");
     }
 
     @Test
@@ -651,7 +656,7 @@ public class WfRunVariableImplTest {
     }
 
     @Test
-    void shouldAssignEnumMemberAsStrLiteral() {
+    void shouldAssignEnumMemberAsEnumLiteral() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
@@ -669,7 +674,10 @@ public class WfRunVariableImplTest {
                         .orElseThrow();
 
         assertThat(mutation.getOperation()).isEqualTo(VariableMutationType.ASSIGN);
-        assertThat(mutation.getRhsAssignment().getLiteralValue().getStr()).isEqualTo("EAST");
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getValueCase())
+                .isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getEnum().getName())
+                .isEqualTo("EAST");
     }
 
     @Test
@@ -695,25 +703,37 @@ public class WfRunVariableImplTest {
     }
 
     @Test
-    void shouldKeepLegacyLiteralWhenAssigningEnumMemberToNonEnumVariable() {
+    void shouldUseEnumNameInsteadOfSerializedNameForEnumLiterals() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    thread.declareStr("direction-name").assign(Direction.EAST);
+                    WfRunVariable dir = thread.declareInlineEnum("direction", SerializedNameDirection.class);
+                    dir.assign(SerializedNameDirection.EAST);
+                    thread.execute("enum-task", SerializedNameDirection.EAST);
                 },
                 new LHConfig());
 
         PutWfSpecRequest pwf = wf.compileWorkflow();
-        VariableMutation mutation =
-                pwf.getThreadSpecsOrThrow(pwf.getEntrypointThreadName()).getNodesMap().values().stream()
-                        .flatMap(node -> node.getOutgoingEdgesList().stream())
-                        .flatMap(edge -> edge.getVariableMutationsList().stream())
-                        .filter(candidate -> candidate.getLhsName().equals("direction-name"))
-                        .findFirst()
-                        .orElseThrow();
+        ThreadSpec threadSpec = pwf.getThreadSpecsOrThrow(pwf.getEntrypointThreadName());
+        VariableMutation mutation = threadSpec.getNodesMap().values().stream()
+                .flatMap(node -> node.getOutgoingEdgesList().stream())
+                .flatMap(edge -> edge.getVariableMutationsList().stream())
+                .filter(candidate -> candidate.getLhsName().equals("direction"))
+                .findFirst()
+                .orElseThrow();
 
-        assertThat(mutation.getRhsAssignment().getLiteralValue().getValueCase()).isEqualTo(VariableValue.ValueCase.STR);
-        assertThat(mutation.getRhsAssignment().getLiteralValue().getStr()).isEqualTo("EAST");
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getValueCase())
+                .isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(mutation.getRhsAssignment().getLiteralValue().getEnum().getName())
+                .isEqualTo("EAST");
+
+        VariableValue taskArg = threadSpec
+                .getNodesOrThrow("1-enum-task-TASK")
+                .getTask()
+                .getVariables(0)
+                .getLiteralValue();
+        assertThat(taskArg.getValueCase()).isEqualTo(VariableValue.ValueCase.ENUM);
+        assertThat(taskArg.getEnum().getName()).isEqualTo("EAST");
     }
 
     @Test
@@ -721,8 +741,8 @@ public class WfRunVariableImplTest {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var direction = thread.declareInlineEnum("direction", Direction.class);
-                    var directionName = thread.declareStr("direction-name");
+                    WfRunVariable direction = thread.declareInlineEnum("direction", Direction.class);
+                    WfRunVariable directionName = thread.declareStr("direction-name");
                     directionName.assign(direction.name());
                 },
                 new LHConfig());
@@ -770,8 +790,8 @@ public class WfRunVariableImplTest {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var json = thread.declareJsonObj("json");
-                    var directionName = thread.declareStr("direction-name");
+                    WfRunVariable json = thread.declareJsonObj("json");
+                    WfRunVariable directionName = thread.declareStr("direction-name");
                     directionName.assign(json.jsonPath("$.direction").name());
                 },
                 new LHConfig());
@@ -796,7 +816,7 @@ public class WfRunVariableImplTest {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var directionName = thread.declareStr("direction-name");
+                    WfRunVariable directionName = thread.declareStr("direction-name");
                     directionName.assign(thread.execute("enum-task").name());
                 },
                 new LHConfig());

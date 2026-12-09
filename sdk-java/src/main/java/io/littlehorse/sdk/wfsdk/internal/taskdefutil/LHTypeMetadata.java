@@ -154,6 +154,19 @@ public final class LHTypeMetadata {
         }
     }
 
+    void validateInlineEnumType(LHClassType classType, ValidationContext context, String contextName) {
+        if (!isInlineEnum) {
+            return;
+        }
+
+        if (classType == null || classType.getDefinedTypeCase() != DefinedTypeCase.INLINE_ENUM_DEF) {
+            throw new TaskSchemaMismatchError("@LHType(isInlineEnum = true) conflicts with resolved type "
+                    + (classType == null ? "null" : classType.getDefinedTypeCase())
+                    + " (for example, from a registered LHTypeAdapter) on "
+                    + buildContextDescription(context, contextName));
+        }
+    }
+
     private static String buildContextDescription(ValidationContext context, String contextName) {
         return context == ValidationContext.PARAMETER
                 ? "parameter " + contextName + "."

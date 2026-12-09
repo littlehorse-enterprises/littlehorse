@@ -58,6 +58,8 @@ public class LHTaskReturnType {
         }
         metadata.validateInlineStructType(
                 returnClassType, LHTypeMetadata.ValidationContext.RETURN_TYPE, method.getName());
+        metadata.validateInlineEnumType(
+                returnClassType, LHTypeMetadata.ValidationContext.RETURN_TYPE, method.getName());
 
         if (returnClassType == null) {
             this.returnType = ReturnType.newBuilder().build();

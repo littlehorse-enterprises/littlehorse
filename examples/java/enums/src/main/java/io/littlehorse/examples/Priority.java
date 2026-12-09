@@ -9,9 +9,9 @@ import io.littlehorse.sdk.worker.LHEnumValueDef;
  * has the explicit backing value 10, so CRITICAL is 11.
  */
 public enum Priority {
-    LOW,
     MEDIUM,
     @LHEnumValueDef(10)
     HIGH,
-    CRITICAL
+    CRITICAL,
+    LOW
 }

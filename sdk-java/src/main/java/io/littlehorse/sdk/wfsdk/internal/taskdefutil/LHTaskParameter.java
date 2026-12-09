@@ -73,6 +73,8 @@ public class LHTaskParameter {
         }
         metadata.validateInlineStructType(
                 variableClassType, LHTypeMetadata.ValidationContext.PARAMETER, parameter.getName());
+        metadata.validateInlineEnumType(
+                variableClassType, LHTypeMetadata.ValidationContext.PARAMETER, parameter.getName());
 
         this.variableDef = VariableDef.newBuilder()
                 .setName(variableName)
