@@ -1442,8 +1442,11 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             case STRUCT:
             case ARRAY:
             case MAP:
+            case ENUM:
             case VALUE_NOT_SET:
+            default:
                 valuePair = null;
+                break;
         }
         return valuePair;
     }
