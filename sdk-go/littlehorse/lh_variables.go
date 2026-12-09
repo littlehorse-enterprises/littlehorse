@@ -142,6 +142,12 @@ func TypeDefToVarValWithResolver(
 	}
 
 	switch typeDef.GetDefinedType().(type) {
+	case *lhproto.TypeDefinition_InlineEnumDef:
+		return &lhproto.VariableValue{
+			Value: &lhproto.VariableValue_Enum{
+				Enum: &lhproto.Enum{Name: input},
+			},
+		}, nil
 	case *lhproto.TypeDefinition_InlineArrayDef,
 		*lhproto.TypeDefinition_InlineMapDef,
 		*lhproto.TypeDefinition_StructDefId,
@@ -216,6 +222,17 @@ func jsonNodeToVarVal(
 
 	case *lhproto.TypeDefinition_PrimitiveType:
 		return jsonLeafToVarVal(node, dt.PrimitiveType)
+
+	case *lhproto.TypeDefinition_InlineEnumDef:
+		str, ok := node.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected a JSON string for Enum type, but got %T", node)
+		}
+		return &lhproto.VariableValue{
+			Value: &lhproto.VariableValue_Enum{
+				Enum: &lhproto.Enum{Name: str},
+			},
+		}, nil
 
 	case *lhproto.TypeDefinition_StructDefId:
 		return structNodeToVarVal(node, dt.StructDefId, nil, resolver)
