@@ -107,4 +107,27 @@ describe('TypeDisplay', () => {
     expect(screen.getByText('postalCode')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Struct<account,2>' })).toHaveAttribute('href', '/structDef/account/2')
   })
+
+  it('shows Enum members and resolved backing values in a dialog', () => {
+    const definedType: TypeDefinition['definedType'] = {
+      oneofKind: 'inlineEnumDef',
+      inlineEnumDef: {
+        members: [{ name: 'NORTH' }, { name: 'EAST', backingValue: 10 }, { name: 'SOUTH' }],
+      },
+    }
+
+    render(<TypeDisplay definedType={definedType} />)
+    const inspectButton = screen.getByRole('button', { name: 'Inspect Enum members' })
+    expect(inspectButton).toHaveTextContent('Enum')
+    fireEvent.click(inspectButton)
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Enum members' })).toBeInTheDocument()
+    expect(within(dialog).getByText('NORTH')).toBeInTheDocument()
+    expect(within(dialog).getByText('0')).toBeInTheDocument()
+    expect(within(dialog).getByText('EAST')).toBeInTheDocument()
+    expect(within(dialog).getByText('10')).toBeInTheDocument()
+    expect(within(dialog).getByText('SOUTH')).toBeInTheDocument()
+    expect(within(dialog).getByText('11')).toBeInTheDocument()
+  })
 })

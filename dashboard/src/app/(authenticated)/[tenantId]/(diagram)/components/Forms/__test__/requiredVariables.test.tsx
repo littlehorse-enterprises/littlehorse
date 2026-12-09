@@ -89,6 +89,32 @@ describe('required WfSpec variables', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
+  it('blocks submission when a required enum variable has no selection', async () => {
+    const enumVar: ThreadVarDef = {
+      varDef: {
+        name: 'needs-enum',
+        typeDef: {
+          definedType: {
+            oneofKind: 'inlineEnumDef',
+            inlineEnumDef: { members: [{ name: 'NORTH' }, { name: 'SOUTH' }] },
+          },
+          masked: false,
+        },
+        jsonIndexes: [],
+      },
+      required: true,
+      searchable: false,
+      jsonIndexes: [],
+    } as unknown as ThreadVarDef
+
+    const { onSubmit, formRef } = renderForm([enumVar])
+
+    fireEvent.submit(formRef.current!)
+
+    await waitFor(() => expect(screen.getByText('needs-enum is required')).toBeInTheDocument())
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('submits once every required variable has a value', async () => {
     const { onSubmit, formRef, fill } = renderForm([
       primitiveVariable('needs-value', VariableType.STR, true),
