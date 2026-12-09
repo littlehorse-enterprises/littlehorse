@@ -39,10 +39,8 @@ import org.apache.kafka.streams.processor.api.Record;
  *       The drain removes an entry from the buffer and deletes it from the store as two steps, and
  *       command processing reads the buffer then falls back to the store. Those only compose
  *       correctly because both run on the Streams thread — see the buffer's javadoc.</li>
- *   <li>There is nothing expensive to offload. Everything here is bounded by one flush interval:
- *       counted tags are fully drained on every tick, and metric windows are bounded by the number
- *       of active specs in the last minute. Neither can grow into the kind of unbounded RocksDB scan
- *       that motivated moving the other two.</li>
+ *   <li>Each flush drains live counted tags and replays one batch of persisted deltas from the
+ *       previous partition owner. Commands can run between replay batches.</li>
  * </ul>
  */
 @Slf4j
@@ -61,11 +59,10 @@ class PartitionDrainScheduler {
     private final BooleanSupplier metricsCatchUpComplete;
 
     /**
-     * The counted-tag replay is deliberately NOT a background job. Unlike metric windows, live
-     * processing writes to the very same keys the replay scans, so doing it against a stale IQ
-     * snapshot would delete counts that the Streams thread had incremented in the meantime.
+     * First store key to read on the next flush. Empty starts at the first tenant, null ends replay.
+     * Each batch opens a fresh iterator so it sees updates made since the last flush.
      */
-    private boolean countedTagsCaughtUp;
+    private String nextCountedTagKey = "";
 
     PartitionDrainScheduler(
             PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows,
@@ -84,11 +81,10 @@ class PartitionDrainScheduler {
      * Called by the unified punctuator.
      */
     void punctuate(ClusterScopedStore store) {
-        if (!countedTagsCaughtUp) {
-            catchUpCountedTags(store);
-            countedTagsCaughtUp = true;
-        }
         flushFromMemory(store);
+        if (nextCountedTagKey != null) {
+            replayCountedTagBatch(store);
+        }
         if (metricsCatchUpComplete.getAsBoolean()) {
             long lastWindowTime = LHUtil.getCurrentWindowDate().getTime() - (2 * 60 * 1000L);
             store.put(new MetricsHintModel(fromMillis(lastWindowTime)));
@@ -99,7 +95,7 @@ class PartitionDrainScheduler {
      * Resets the flusher state (e.g., on partition close).
      */
     void reset() {
-        this.countedTagsCaughtUp = false;
+        nextCountedTagKey = "";
     }
 
     private void flushFromMemory(ClusterScopedStore store) {
@@ -131,18 +127,19 @@ class PartitionDrainScheduler {
         }
     }
 
-    private void catchUpCountedTags(ClusterScopedStore store) {
-        try (LHKeyValueIterator<PartitionCountedTagModel> iter = store.prefixScan("", PartitionCountedTagModel.class)) {
-            while (iter.hasNext()) {
+    private void replayCountedTagBatch(ClusterScopedStore store) {
+        // Keys start with a tenant ID. '~' sorts after all valid tenant IDs.
+        // Flushing live tags first deletes their store entries, including any updated since the last batch.
+        try (LHKeyValueIterator<PartitionCountedTagModel> iter =
+                store.range(nextCountedTagKey, "~", PartitionCountedTagModel.class)) {
+            for (int i = 0; i < LHConstants.COUNTED_TAG_REPLAY_BATCH_SIZE && iter.hasNext(); i++) {
                 PartitionCountedTagModel tag = iter.next().getValue();
                 if (tag != null) {
                     forwardCountedTag(tag);
                     store.delete(tag);
-                    // Live processing may already have buffered this persisted delta before the
-                    // first punctuation. Replay owns it, so the memory drain must not send it again.
-                    countedTags.remove(tag.getStoreKey());
                 }
             }
+            nextCountedTagKey = iter.hasNext() ? iter.next().getKey() : null;
         }
     }
 

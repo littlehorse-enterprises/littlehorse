@@ -6,38 +6,41 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.InvalidProtocolBufferException;
+import io.littlehorse.TestUtil;
+import io.littlehorse.common.LHConstants;
 import io.littlehorse.common.LHServerConfig;
 import io.littlehorse.common.model.LHTimer;
 import io.littlehorse.common.model.PartitionCountedTagModel;
+import io.littlehorse.common.model.PartitionMetricWindowModel;
 import io.littlehorse.common.model.getable.objectId.TenantIdModel;
 import io.littlehorse.common.proto.Command;
-import io.littlehorse.server.streams.store.InMemoryKeyValueIterator;
-import io.littlehorse.server.streams.store.LHKeyValueIterator;
+import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.storeinternals.MetricsHintModel;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
 import io.littlehorse.server.streams.stores.PartitionLocalBuffer;
+import io.littlehorse.server.streams.topology.core.BackgroundContext;
 import io.littlehorse.server.streams.topology.core.CommandProcessorOutput;
-import io.littlehorse.server.streams.topology.core.ExecutionContext;
 import io.littlehorse.server.streams.util.HeadersUtil;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.apache.kafka.common.utils.Bytes;
-import org.apache.kafka.streams.KeyValue;
+import org.apache.kafka.streams.processor.api.MockProcessorContext;
 import org.apache.kafka.streams.processor.api.ProcessorContext;
 import org.apache.kafka.streams.processor.api.Record;
+import org.apache.kafka.streams.state.KeyValueStore;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,25 +55,30 @@ public class PartitionDrainSchedulerCountedTagTest {
     @Mock
     private ProcessorContext<String, CommandProcessorOutput> ctx;
 
-    @Mock
+    private KeyValueStore<String, Bytes> nativeStore;
     private ClusterScopedStore store;
-
-    private final ExecutionContext executionContext = Mockito.mock(ExecutionContext.class, Answers.RETURNS_DEEP_STUBS);
 
     @Captor
     private ArgumentCaptor<Record<String, CommandProcessorOutput>> recordCaptor;
 
-    private final PartitionLocalBuffer<io.littlehorse.common.model.PartitionMetricWindowModel> metricWindows =
-            new PartitionLocalBuffer<>();
+    private final PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows = new PartitionLocalBuffer<>();
     private final PartitionLocalBuffer<PartitionCountedTagModel> countedTags = new PartitionLocalBuffer<>();
 
     private PartitionDrainScheduler scheduler;
 
     @BeforeEach
     void setup() {
+        nativeStore = TestUtil.testStore(ServerTopology.CORE_STORE);
+        nativeStore.init(new MockProcessorContext<>().getStateStoreContext(), nativeStore);
+        store = spy(ClusterScopedStore.newInstance(nativeStore, new BackgroundContext()));
         // The historical metric-window replay now runs in PartitionMetricsCatchUpJob, off the
         // Streams thread. These tests exercise the Streams-thread half, so treat it as done.
         scheduler = new PartitionDrainScheduler(metricWindows, countedTags, config, ctx, () -> true);
+    }
+
+    @AfterEach
+    void closeStore() {
+        nativeStore.close();
     }
 
     @Test
@@ -79,7 +87,8 @@ public class PartitionDrainSchedulerCountedTagTest {
 
         PartitionCountedTagModel tagA = countedTag("attr-a", 3);
         PartitionCountedTagModel tagB = countedTag("attr-b", 7);
-        stubCountedTagPrefixScan(tagA, tagB);
+        store.put(tagA);
+        store.put(tagB);
 
         scheduler.punctuate(store);
 
@@ -95,30 +104,75 @@ public class PartitionDrainSchedulerCountedTagTest {
                 .extracting(PartitionCountedTagModel::getAttributeString)
                 .containsExactlyInAnyOrder("attr-a", "attr-b");
         // the metric window range scan has moved to the background worker
-        verify(store, never()).range(anyString(), anyString(), any());
+        verify(store, never()).range(anyString(), anyString(), eq(PartitionMetricWindowModel.class));
     }
 
     @Test
-    void shouldOnlyCatchUpCountedTagsOnce() {
-        stubCountedTagPrefixScan();
-
-        scheduler.punctuate(store);
-        scheduler.punctuate(store);
-
-        verify(store, times(1)).prefixScan(anyString(), eq(PartitionCountedTagModel.class));
-    }
-
-    @Test
-    void shouldNotForwardReplayedCountedTagsAgainFromMemory() {
+    void shouldReplayPersistedTagsInBatches() {
         when(config.getCoreCmdTopicName()).thenReturn(CORE_CMD_TOPIC);
-        PartitionCountedTagModel tag = countedTag("attr-a", 3);
-        stubCountedTagPrefixScan(tag);
-        countedTags.put(tag);
+        int batchSize = LHConstants.COUNTED_TAG_REPLAY_BATCH_SIZE;
+        List<String> keys = IntStream.range(0, 2 * batchSize + 1)
+                .mapToObj(i -> "attr-" + i)
+                .sorted()
+                .toList();
+        keys.forEach(key -> store.put(countedTag(key, 1)));
 
         scheduler.punctuate(store);
+        verify(ctx, times(batchSize)).forward(any());
 
-        verify(ctx).forward(recordCaptor.capture());
-        assertForwardedCountedTag(recordCaptor.getValue(), "attr-a", 3);
+        scheduler.punctuate(store);
+        verify(ctx, times(2 * batchSize)).forward(any());
+
+        scheduler.punctuate(store);
+        scheduler.punctuate(store);
+        verify(ctx, times(keys.size())).forward(recordCaptor.capture());
+        assertThat(recordCaptor.getAllValues()).extracting(Record::key).containsExactlyElementsOf(keys);
+        verify(store, times(3)).range(anyString(), anyString(), eq(PartitionCountedTagModel.class));
+    }
+
+    @Test
+    void shouldReplayAgainAfterPartitionReassignment() {
+        when(config.getCoreCmdTopicName()).thenReturn(CORE_CMD_TOPIC);
+        for (int i = 0; i < LHConstants.COUNTED_TAG_REPLAY_BATCH_SIZE; i++) {
+            store.put(countedTag("attr-" + i, 1));
+        }
+        store.put(countedTag("remaining", 1));
+        scheduler.punctuate(store);
+        clearInvocations(ctx);
+
+        // The new assignment may restore a pending key before the previous owner's resume point.
+        store.put(countedTag("earlier", 2));
+        scheduler.reset();
+        scheduler.punctuate(store);
+
+        verify(ctx, times(2)).forward(recordCaptor.capture());
+        assertForwardedCountedTag(recordCaptor.getAllValues().getFirst(), "earlier", 2);
+        assertForwardedCountedTag(recordCaptor.getAllValues().getLast(), "remaining", 1);
+    }
+
+    @Test
+    void shouldForwardLiveUpdateOnceBetweenReplayBatches() {
+        when(config.getCoreCmdTopicName()).thenReturn(CORE_CMD_TOPIC);
+        for (int i = 0; i < LHConstants.COUNTED_TAG_REPLAY_BATCH_SIZE; i++) {
+            store.put(countedTag("attr-" + i, 1));
+        }
+        PartitionCountedTagModel pending = countedTag("pending", 3);
+        store.put(pending);
+        store.put(countedTag("untouched", 1));
+
+        scheduler.punctuate(store);
+        clearInvocations(ctx);
+
+        // A live command updates the first key of the next batch in both the buffer and the store.
+        pending.increment();
+        countedTags.put(pending);
+        store.put(pending);
+
+        scheduler.punctuate(store);
+        scheduler.punctuate(store);
+        verify(ctx, times(2)).forward(recordCaptor.capture());
+        assertForwardedCountedTag(recordCaptor.getAllValues().getFirst(), "pending", 4);
+        assertForwardedCountedTag(recordCaptor.getAllValues().getLast(), "untouched", 1);
         assertThat(countedTags.hasEntries()).isFalse();
     }
 
@@ -126,7 +180,6 @@ public class PartitionDrainSchedulerCountedTagTest {
     void shouldNotWriteTheHintWhileTheCatchUpJobIsStillRunning() {
         PartitionDrainScheduler notCaughtUp =
                 new PartitionDrainScheduler(metricWindows, countedTags, config, ctx, () -> false);
-        stubCountedTagPrefixScan();
 
         notCaughtUp.punctuate(store);
 
@@ -200,15 +253,8 @@ public class PartitionDrainSchedulerCountedTagTest {
      * memory-drain behavior.
      */
     private void completeCountedTagCatchUp() {
-        stubCountedTagPrefixScan();
         scheduler.punctuate(store);
         clearInvocations(ctx, store);
-    }
-
-    private void stubCountedTagPrefixScan(PartitionCountedTagModel... tags) {
-        // Build the iterator mock before stubbing prefixScan to avoid nested/unfinished stubbing.
-        LHKeyValueIterator<PartitionCountedTagModel> iterator = iteratorOf(tags);
-        when(store.prefixScan(anyString(), eq(PartitionCountedTagModel.class))).thenReturn(iterator);
     }
 
     private PartitionCountedTagModel countedTag(String attributeString, long count) {
@@ -217,15 +263,6 @@ public class PartitionDrainSchedulerCountedTagTest {
             tag.increment();
         }
         return tag;
-    }
-
-    private LHKeyValueIterator<PartitionCountedTagModel> iteratorOf(PartitionCountedTagModel... tags) {
-        List<KeyValue<String, Bytes>> entries = new ArrayList<>();
-        for (PartitionCountedTagModel tag : tags) {
-            entries.add(new KeyValue<>(tag.getFullStoreKey(), Bytes.wrap(tag.toBytes())));
-        }
-        return new LHKeyValueIterator<>(
-                new InMemoryKeyValueIterator(entries), PartitionCountedTagModel.class, executionContext);
     }
 
     private void assertForwardedCountedTag(
