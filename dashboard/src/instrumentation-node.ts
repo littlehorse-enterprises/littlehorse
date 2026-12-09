@@ -65,4 +65,9 @@ registerInstrumentations({
     new RuntimeNodeInstrumentation(),
   ],
 })
+// Next 16 loads `http` before `register()` runs, so the require hook that HttpInstrumentation
+// installs never sees it and no `http_server_duration` metrics are recorded. Requiring it again
+// through Node's own require (not webpack's) lets the instrumentation patch it.
+declare const __non_webpack_require__: NodeJS.Require
+__non_webpack_require__('http')
 hostMetrics.start()
