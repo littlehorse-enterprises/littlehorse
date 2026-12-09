@@ -4,7 +4,6 @@ import static com.google.protobuf.util.Timestamps.fromMillis;
 
 import io.littlehorse.common.LHConstants;
 import io.littlehorse.common.LHServerConfig;
-import io.littlehorse.common.Storeable;
 import io.littlehorse.common.model.LHTimer;
 import io.littlehorse.common.model.PartitionCountedTagModel;
 import io.littlehorse.common.model.PartitionMetricWindowModel;
@@ -13,7 +12,6 @@ import io.littlehorse.common.model.corecommand.subcommand.UpdateCountedTagModel;
 import io.littlehorse.common.model.getable.objectId.PrincipalIdModel;
 import io.littlehorse.common.model.getable.objectId.TenantIdModel;
 import io.littlehorse.common.model.metadatacommand.subcommand.AggregateWindowMetricsModel;
-import io.littlehorse.common.proto.StoreableType;
 import io.littlehorse.common.util.LHUtil;
 import io.littlehorse.server.streams.store.LHKeyValueIterator;
 import io.littlehorse.server.streams.storeinternals.MetricsHintModel;
@@ -134,14 +132,15 @@ class PartitionDrainScheduler {
     }
 
     private void catchUpCountedTags(ClusterScopedStore store) {
-        String prefix = Storeable.getSubstorePrefix(StoreableType.PARTITION_COUNTED_TAG);
-        try (LHKeyValueIterator<PartitionCountedTagModel> iter =
-                store.prefixScan(prefix, PartitionCountedTagModel.class)) {
+        try (LHKeyValueIterator<PartitionCountedTagModel> iter = store.prefixScan("", PartitionCountedTagModel.class)) {
             while (iter.hasNext()) {
                 PartitionCountedTagModel tag = iter.next().getValue();
                 if (tag != null) {
                     forwardCountedTag(tag);
                     store.delete(tag);
+                    // Live processing may already have buffered this persisted delta before the
+                    // first punctuation. Replay owns it, so the memory drain must not send it again.
+                    countedTags.remove(tag.getStoreKey());
                 }
             }
         }

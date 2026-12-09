@@ -109,6 +109,20 @@ public class PartitionDrainSchedulerCountedTagTest {
     }
 
     @Test
+    void shouldNotForwardReplayedCountedTagsAgainFromMemory() {
+        when(config.getCoreCmdTopicName()).thenReturn(CORE_CMD_TOPIC);
+        PartitionCountedTagModel tag = countedTag("attr-a", 3);
+        stubCountedTagPrefixScan(tag);
+        countedTags.put(tag);
+
+        scheduler.punctuate(store);
+
+        verify(ctx).forward(recordCaptor.capture());
+        assertForwardedCountedTag(recordCaptor.getValue(), "attr-a", 3);
+        assertThat(countedTags.hasEntries()).isFalse();
+    }
+
+    @Test
     void shouldNotWriteTheHintWhileTheCatchUpJobIsStillRunning() {
         PartitionDrainScheduler notCaughtUp =
                 new PartitionDrainScheduler(metricWindows, countedTags, config, ctx, () -> false);
