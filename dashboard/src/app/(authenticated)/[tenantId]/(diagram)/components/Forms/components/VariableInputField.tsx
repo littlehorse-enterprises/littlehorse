@@ -4,12 +4,15 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { VariableValueCase } from '@/app/utils'
+import { TypeDefinition } from 'littlehorse-client/proto'
+import { EnumSelect } from './EnumSelect'
 import { TimestampPicker } from './TimestampPicker'
 
 interface VariableInputFieldProps {
   contentType: VariableValueCase
   contentValue: string
   setContentValue: (value: string) => void
+  typeDef?: TypeDefinition
   validateJson?: (value: string, type: string) => void
   jsonError?: string | null
 }
@@ -18,10 +21,26 @@ export default function VariableInputField({
   contentType,
   contentValue,
   setContentValue,
+  typeDef,
   validateJson,
   jsonError,
 }: VariableInputFieldProps) {
   switch (contentType) {
+    case 'enum': {
+      const inlineEnumDef =
+        typeDef?.definedType?.oneofKind === 'inlineEnumDef' ? typeDef.definedType.inlineEnumDef : undefined
+      if (inlineEnumDef && inlineEnumDef.members.length > 0) {
+        return <EnumSelect inlineEnumDef={inlineEnumDef} value={contentValue} onValueChange={setContentValue} />
+      }
+      return (
+        <Input
+          type="text"
+          value={contentValue}
+          onChange={e => setContentValue(e.target.value)}
+          placeholder="Enter enum member name"
+        />
+      )
+    }
     case 'bool':
       return (
         <Select value={contentValue} onValueChange={setContentValue}>

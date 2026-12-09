@@ -1,5 +1,6 @@
 import {
   Array$ as LHArray,
+  InlineEnumDef,
   LHPath,
   Map as LHMap,
   Struct,
@@ -36,9 +37,20 @@ export const getVariableCaseFromTypeDef = (typeDef: TypeDefinition): VariableVal
       return 'array'
     case 'inlineMapDef':
       return 'map'
+    case 'inlineEnumDef':
+      return 'enum'
     default:
       throw new Error('Unknown variable type.')
   }
+}
+
+export const resolveEnumMembers = (inlineEnumDef: InlineEnumDef): { name: string; backingValue: number }[] => {
+  let nextBackingValue = 0
+  return inlineEnumDef.members.map(member => {
+    const backingValue = member.backingValue ?? nextBackingValue
+    nextBackingValue = backingValue + 1
+    return { name: member.name, backingValue }
+  })
 }
 
 export const formatTypeDefinition = (typeDef?: TypeDefinition | TypeDefinition['definedType']): string => {
@@ -62,6 +74,8 @@ export const formatTypeDefinition = (typeDef?: TypeDefinition | TypeDefinition['
       const { keyType, valueType } = definedType.inlineMapDef
       return `Map<${formatTypeDefinition(keyType)},${formatTypeDefinition(valueType)}>`
     }
+    case 'inlineEnumDef':
+      return 'Enum'
     default:
       throw new Error('Unknown variable type.')
   }
@@ -84,6 +98,7 @@ export const VARIABLE_CASE_LABELS: Record<VariableValueCase, string> = {
   utcTimestamp: 'UTC Timestamp',
   array: 'Array',
   map: 'Map',
+  enum: 'Enum',
 }
 
 export const isStructFieldRequired = (fieldDef: StructFieldDef): boolean =>
@@ -214,6 +229,8 @@ export const getVariableValue = ({ value }: VariableValue): string => {
       return value.jsonObj.toString()
     case 'jsonArr':
       return value.jsonArr.toString()
+    case 'enum':
+      return value.enum.name
     default:
       return 'NULL'
   }
@@ -309,6 +326,8 @@ const variableValueToJSON = (variableValue: VariableValue): unknown => {
       return parseJsonStringOrReturn(value.jsonArr)
     case 'utcTimestamp':
       return Timestamp.toDate(value.utcTimestamp).toISOString()
+    case 'enum':
+      return value.enum.name
     default:
       return null
   }
@@ -353,6 +372,8 @@ export const getTypedVariableValue = (type: VariableValueCase, value: string): V
       return VariableValue.create({ value: { oneofKind: 'array', array: LHArray.fromJsonString(value) } })
     case 'map':
       return VariableValue.create({ value: { oneofKind: 'map', map: LHMap.fromJsonString(value) } })
+    case 'enum':
+      return VariableValue.create({ value: { oneofKind: 'enum', enum: { name: value } } })
     default:
       throw new Error(`Unknown variable value type: ${type}`)
   }
@@ -442,6 +463,14 @@ const jsonValueToVariableValue = (typeDef: TypeDefinition | undefined, value: un
       return VariableValue.create({
         value: { oneofKind: 'struct', struct: Struct.fromJsonString(JSON.stringify(value)) },
       })
+    case 'inlineEnumDef': {
+      if (typeof value !== 'string') throw new Error('Expected a string for Enum')
+      const members = definedType.inlineEnumDef.members
+      if (members.length > 0 && !members.some(m => m.name === value)) {
+        throw new Error(`Invalid enum member: ${value}`)
+      }
+      return VariableValue.create({ value: { oneofKind: 'enum', enum: { name: value } } })
+    }
     default:
       throw new Error('Unsupported type for value conversion.')
   }
@@ -457,6 +486,9 @@ export const getTypedVariableValueFromTypeDef = (typeDef: TypeDefinition | undef
   const oneofKind = typeDef?.definedType?.oneofKind
   if (oneofKind === 'inlineArrayDef' || oneofKind === 'inlineMapDef') {
     return jsonValueToVariableValue(typeDef, JSON.parse(value))
+  }
+  if (oneofKind === 'inlineEnumDef') {
+    return jsonValueToVariableValue(typeDef, value)
   }
   if (!typeDef?.definedType) throw new Error('Variable type is unknown.')
   return getTypedVariableValue(getVariableCaseFromTypeDef(typeDef), value)
@@ -498,6 +530,8 @@ export const getPrimitiveFormDefaultValue = (defaultValue?: VariableValue): unkn
       return union.jsonArr
     case 'utcTimestamp':
       return Timestamp.toDate(union.utcTimestamp).toISOString()
+    case 'enum':
+      return union.enum.name
     default:
       return undefined
   }

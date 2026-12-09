@@ -1,6 +1,7 @@
 import { ThreadVarDef, VariableType, WfRunVariableAccessLevel } from 'littlehorse-client/proto'
 import { FC } from 'react'
 import { ContainerTypeDef, ContainerVariableField } from './ContainerVariableField'
+import { EnumVariableField } from './EnumVariableField'
 import FormField from './FormField'
 import VariableFieldHeader from './VariableFieldHeader'
 import { StructDefGroup } from './StructDefGroup'
@@ -95,6 +96,19 @@ const VariableFormField: FC<VariableFormFieldProps> = ({ variable }) => {
       <ContainerVariableField
         name={name}
         typeDef={varDef.typeDef as ContainerTypeDef}
+        required={variable.required}
+        accessLevel={variable.accessLevel}
+        masked={varDef.typeDef?.masked}
+        defaultValue={varDef.defaultValue}
+      />
+    )
+  }
+
+  if (definedType.oneofKind === 'inlineEnumDef') {
+    return (
+      <EnumVariableField
+        name={name}
+        inlineEnumDef={definedType.inlineEnumDef}
         required={variable.required}
         accessLevel={variable.accessLevel}
         masked={varDef.typeDef?.masked}
