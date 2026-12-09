@@ -1,5 +1,5 @@
 import { RunWfRequest, ThreadVarDef, VariableType, WfRunVariableAccessLevel, WfSpec } from 'littlehorse-client/proto'
-import { fireEvent, render, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 import { DOT_REPLACEMENT_PATTERN } from '../../Forms/context/StructFormContext'
 import { ExecuteWorkflowRun } from '../ExecuteWorkflowRun'
@@ -464,5 +464,174 @@ describe('ExecuteWorkflowRun variables payload', () => {
 
     const variables = await sentVariables()
     expect(variables['from-parent']).toBeUndefined()
+  })
+
+  describe('Enum dropdown fields', () => {
+    beforeAll(() => {
+      if (!Element.prototype.hasPointerCapture) {
+        Element.prototype.hasPointerCapture = () => false
+      }
+      if (!Element.prototype.releasePointerCapture) {
+        Element.prototype.releasePointerCapture = () => {}
+      }
+      if (!Element.prototype.scrollIntoView) {
+        Element.prototype.scrollIntoView = () => {}
+      }
+    })
+
+    const directionMembers = [{ name: 'NORTH' }, { name: 'EAST', backingValue: 10 }, { name: 'SOUTH' }]
+
+    const enumVariable = (name: string, required: boolean, defaultValue?: unknown): ThreadVarDef =>
+      ({
+        varDef: {
+          name,
+          typeDef: {
+            definedType: { oneofKind: 'inlineEnumDef', inlineEnumDef: { members: directionMembers } },
+            masked: false,
+          },
+          jsonIndexes: [],
+          ...(defaultValue ? { defaultValue } : {}),
+        },
+        required,
+        searchable: false,
+        jsonIndexes: [],
+      }) as unknown as ThreadVarDef
+
+    const selectDropdownOption = async (fieldId: string, optionLabel: string) => {
+      const trigger = document.querySelector(`#${CSS.escape(fieldId)}`) as HTMLElement
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+      const option = await screen.findByRole('option', { name: optionLabel })
+      fireEvent.click(option)
+    }
+
+    it('renders enum members in a dropdown and submits the selected enum value', async () => {
+      const { submit, sentVariables } = setup([enumVariable('direction', true)])
+
+      await selectDropdownOption('direction', 'EAST')
+      submit()
+
+      const variables = await sentVariables()
+      expect(variables['direction'].value).toEqual({ oneofKind: 'enum', enum: { name: 'EAST' } })
+    })
+
+    it('omits an untouched optional enum with a default and sends a required enum default', async () => {
+      const { submit, sentVariables } = setup([
+        enumVariable('required-dir', true, { value: { oneofKind: 'enum', enum: { name: 'NORTH' } } }),
+        enumVariable('optional-dir', false, { value: { oneofKind: 'enum', enum: { name: 'SOUTH' } } }),
+      ])
+
+      submit()
+
+      const variables = await sentVariables()
+      expect(variables['required-dir'].value).toEqual({ oneofKind: 'enum', enum: { name: 'NORTH' } })
+      expect(variables['optional-dir']).toBeUndefined()
+    })
+
+    it('allows clearing a selected optional enum via the dropdown and omits it from the submitted payload', async () => {
+      const { fill, submit, sentVariables } = setup([
+        primitive('required-str', VariableType.STR, true),
+        enumVariable('optional-dir', false),
+      ])
+
+      fill('required-str', 'req')
+      await selectDropdownOption('optional-dir', 'EAST')
+      await selectDropdownOption('optional-dir', 'Select a value')
+      submit()
+
+      const variables = await sentVariables()
+      expect(variables['required-str'].value).toEqual({ oneofKind: 'str', str: 'req' })
+      expect(variables['optional-dir']).toBeUndefined()
+    })
+
+    it('allows clearing an optional enum field inside a struct via the dropdown', async () => {
+      const structWithOptionalEnum: ThreadVarDef = {
+        varDef: {
+          name: 'journey',
+          typeDef: {
+            definedType: {
+              oneofKind: 'inlineStructDef',
+              inlineStructDef: {
+                fields: {
+                  title: {
+                    fieldType: {
+                      definedType: { oneofKind: 'primitiveType', primitiveType: VariableType.STR },
+                      masked: false,
+                    },
+                    isNullable: false,
+                  },
+                  direction: {
+                    fieldType: {
+                      definedType: { oneofKind: 'inlineEnumDef', inlineEnumDef: { members: directionMembers } },
+                      masked: false,
+                    },
+                    isNullable: true,
+                  },
+                },
+              },
+            },
+            masked: false,
+          },
+          jsonIndexes: [],
+        },
+        required: true,
+        searchable: false,
+        jsonIndexes: [],
+      } as unknown as ThreadVarDef
+
+      const { fill, submit, sentVariables } = setup([structWithOptionalEnum])
+
+      fill('structValues.journey.title', 'Trip')
+      await selectDropdownOption('structValues.journey.direction', 'NORTH')
+      await selectDropdownOption('structValues.journey.direction', 'Select a value')
+      submit()
+
+      const journey = (await sentVariables())['journey']
+      expect(journey.value.oneofKind).toBe('struct')
+      if (journey.value.oneofKind !== 'struct') throw new Error('Expected Struct value')
+      expect(journey.value.struct.struct?.fields.title.value?.value).toEqual({ oneofKind: 'str', str: 'Trip' })
+      expect(journey.value.struct.struct?.fields.direction).toBeUndefined()
+    })
+
+    it('renders an enum field inside a struct as a dropdown and submits its nested value', async () => {
+      const structWithEnum: ThreadVarDef = {
+        varDef: {
+          name: 'journey',
+          typeDef: {
+            definedType: {
+              oneofKind: 'inlineStructDef',
+              inlineStructDef: {
+                fields: {
+                  direction: {
+                    fieldType: {
+                      definedType: { oneofKind: 'inlineEnumDef', inlineEnumDef: { members: directionMembers } },
+                      masked: false,
+                    },
+                    isNullable: false,
+                  },
+                },
+              },
+            },
+            masked: false,
+          },
+          jsonIndexes: [],
+        },
+        required: true,
+        searchable: false,
+        jsonIndexes: [],
+      } as unknown as ThreadVarDef
+
+      const { submit, sentVariables } = setup([structWithEnum])
+
+      await selectDropdownOption('structValues.journey.direction', 'SOUTH')
+      submit()
+
+      const journey = (await sentVariables())['journey']
+      expect(journey.value.oneofKind).toBe('struct')
+      if (journey.value.oneofKind !== 'struct') throw new Error('Expected Struct value')
+      expect(journey.value.struct.struct?.fields.direction.value?.value).toEqual({
+        oneofKind: 'enum',
+        enum: { name: 'SOUTH' },
+      })
+    })
   })
 })

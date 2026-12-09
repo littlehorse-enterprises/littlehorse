@@ -20,6 +20,7 @@ import {
   getVariableValue,
   isStructFieldRequired,
   lhPathToString,
+  resolveEnumMembers,
   variableMutationLhsToString,
   type VariableDisplayContext,
 } from './variables'
@@ -953,5 +954,68 @@ describe('getVariable with node output context', () => {
       nodeOutputValues: { '1-greet-TASK': { value: { oneofKind: 'jsonObj', jsonObj: '{"bar": 15}' } } },
     }
     expect(getVariable(withPath, 0, context)).toEqual('15')
+  })
+})
+
+describe('Enum support', () => {
+  const directionEnumDef: TypeDefinition = {
+    definedType: {
+      oneofKind: 'inlineEnumDef',
+      inlineEnumDef: {
+        members: [{ name: 'NORTH' }, { name: 'EAST', backingValue: 10 }, { name: 'SOUTH' }],
+      },
+    },
+    masked: false,
+  }
+
+  it('resolves implicit and explicit backing values in declaration order', () => {
+    if (directionEnumDef.definedType.oneofKind !== 'inlineEnumDef') throw new Error('Expected InlineEnumDef')
+    expect(resolveEnumMembers(directionEnumDef.definedType.inlineEnumDef)).toEqual([
+      { name: 'NORTH', backingValue: 0 },
+      { name: 'EAST', backingValue: 10 },
+      { name: 'SOUTH', backingValue: 11 },
+    ])
+  })
+
+  it('maps inlineEnumDef to enum case and formats as Enum', () => {
+    expect(getVariableCaseFromTypeDef(directionEnumDef)).toEqual('enum')
+    expect(formatTypeDefinition(directionEnumDef)).toEqual('Enum')
+    expect(
+      formatTypeDefinition({
+        definedType: { oneofKind: 'inlineArrayDef', inlineArrayDef: { arrayType: directionEnumDef } },
+        masked: false,
+      })
+    ).toEqual('Array<Enum>')
+  })
+
+  it('displays enum values standalone and inside containers', () => {
+    const enumVal = VariableValue.create({ value: { oneofKind: 'enum', enum: { name: 'NORTH' } } })
+    expect(getVariableValue(enumVal)).toEqual('NORTH')
+    expect(getPrimitiveFormDefaultValue(enumVal)).toEqual('NORTH')
+
+    const arrayVal = VariableValue.create({
+      value: {
+        oneofKind: 'array',
+        array: { items: [enumVal, VariableValue.create({ value: { oneofKind: 'enum', enum: { name: 'EAST' } } })] },
+      },
+    })
+    expect(getVariableValue(arrayVal)).toEqual('["NORTH","EAST"]')
+  })
+
+  it('converts valid enum values and rejects unknown members', () => {
+    expect(getTypedVariableValue('enum', 'NORTH')).toEqual({
+      value: { oneofKind: 'enum', enum: { name: 'NORTH' } },
+    })
+    expect(getTypedVariableValueFromTypeDef(directionEnumDef, 'EAST')).toEqual({
+      value: { oneofKind: 'enum', enum: { name: 'EAST' } },
+    })
+    expect(() => getTypedVariableValueFromTypeDef(directionEnumDef, 'WEST')).toThrow('Invalid enum member: WEST')
+
+    const arrayEnum: TypeDefinition = {
+      definedType: { oneofKind: 'inlineArrayDef', inlineArrayDef: { arrayType: directionEnumDef } },
+      masked: false,
+    }
+    const arrayValue = getTypedVariableValueFromTypeDef(arrayEnum, '["NORTH","SOUTH"]')
+    expect(getVariableValue(arrayValue)).toEqual('["NORTH","SOUTH"]')
   })
 })
