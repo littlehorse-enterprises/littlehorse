@@ -5,9 +5,11 @@ import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.exceptions.LHVarSubError;
 import io.littlehorse.common.exceptions.validation.InvalidEdgeException;
 import io.littlehorse.common.exceptions.validation.InvalidExpressionException;
+import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
 import io.littlehorse.common.model.getable.core.wfrun.ThreadRunModel;
 import io.littlehorse.common.model.getable.core.wfrun.VariableAssignerFunc;
+import io.littlehorse.common.model.getable.global.wfspec.EnumValidationUtils;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.common.model.getable.global.wfspec.WfSpecModel;
 import io.littlehorse.common.model.getable.global.wfspec.node.Comparer;
@@ -112,6 +114,12 @@ public class ExpressionModel extends LHSerializable<Expression> {
 
     public void validate(NodeModel source, ReadOnlyMetadataManager manager, ThreadSpecModel threadSpec)
             throws InvalidEdgeException {
+        if (lhs != null && lhs.getExpression() != null) {
+            lhs.getExpression().validate(source, manager, threadSpec);
+        }
+        if (rhs != null && rhs.getExpression() != null) {
+            rhs.getExpression().validate(source, manager, threadSpec);
+        }
         if (mutateByComparison == null) return;
         // TODO (#1458): after we support using VariableAssignment, make sure that the
         // resolveType() is BOOL.
@@ -133,6 +141,16 @@ public class ExpressionModel extends LHSerializable<Expression> {
         TypeDefinitionModel lhsType = lhsTypeOptional.get();
         TypeDefinitionModel rhsType = rhsTypeOptional.get();
 
+        try {
+            EnumValidationUtils.ComparisonOperandTypes operandTypes =
+                    EnumValidationUtils.validateEnumComparisonOperands(
+                            lhs, lhsType, mutateByComparison, rhs, rhsType, manager);
+            lhsType = operandTypes.lhsType();
+            rhsType = operandTypes.rhsType();
+        } catch (TypeValidationException e) {
+            throw new InvalidEdgeException(e.getMessage(), source.getName());
+        }
+
         Optional<String> errorMessage = checkTypeComparisonIncompatibility(lhsType, mutateByComparison, rhsType);
 
         if (errorMessage.isPresent()) {
@@ -152,6 +170,17 @@ public class ExpressionModel extends LHSerializable<Expression> {
         if (!rhsType.getComparisonRules().contains(rule)) {
             return Optional.of(
                     String.format("You cannot compare RHS type %s using Comparator %s", rhsType, comparator));
+        }
+        // Enums have the MAGNITUDE rule, so the checks below permit comparisons with other MAGNITUDE types.
+        // Reject IDENTITY and MAGNITUDE comparisons if an enum does not match the other type (except NULL).
+        if (rule != LHUtil.LHComparisonRule.INCLUDES
+                && lhsType.getDefinedTypeCase() != TypeDefinition.DefinedTypeCase.DEFINEDTYPE_NOT_SET
+                && (lhsType.getDefinedTypeCase() == TypeDefinition.DefinedTypeCase.INLINE_ENUM_DEF
+                        || rhsType.getDefinedTypeCase() == TypeDefinition.DefinedTypeCase.INLINE_ENUM_DEF)
+                && !lhsType.equals(rhsType)) {
+            return Optional.of(String.format(
+                    "You cannot compare LHS type %s with RHS type %s using Comparator %s",
+                    lhsType, rhsType, comparator));
         }
         if (rule == LHUtil.LHComparisonRule.IDENTITY) {
             boolean typesEqual = lhsType.equals(rhsType);

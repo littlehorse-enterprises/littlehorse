@@ -37,8 +37,10 @@ public class EnumModel extends LHSerializable<Enum> implements Comparable<EnumMo
 
     @Override
     public Enum.Builder toProto() {
-        var out = Enum.newBuilder().setName(name);
-        if (backingValue != null) out.setBackingValue(backingValue);
+        Enum.Builder out = Enum.newBuilder().setName(name);
+        if (backingValue != null) {
+            out.setBackingValue(backingValue);
+        }
         return out;
     }
 

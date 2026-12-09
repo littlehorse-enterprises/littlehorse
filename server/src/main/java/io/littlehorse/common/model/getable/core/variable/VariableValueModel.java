@@ -13,6 +13,7 @@ import com.jayway.jsonpath.PathNotFoundException;
 import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.exceptions.LHVarSubError;
 import io.littlehorse.common.model.getable.global.structdef.InlineArrayDefModel;
+import io.littlehorse.common.model.getable.global.structdef.InlineEnumDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineMapDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.common.model.getable.global.wfspec.variable.LHPathModel;
@@ -57,6 +58,7 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
     private Timestamp utcTimestampVal;
     private ArrayModel array;
     private MapModel map;
+    private EnumModel enumValue;
 
     private ExecutionContext context;
 
@@ -86,6 +88,9 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         VariableValue p = (VariableValue) proto;
         valueType = p.getValueCase();
         switch (valueType) {
+            case ENUM:
+                enumValue = EnumModel.fromProto(p.getEnum(), EnumModel.class, context);
+                break;
             case JSON_ARR:
                 try {
                     jsonArrVal = LHUtil.strToJsonArr(p.getJsonArr());
@@ -141,7 +146,9 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
     }
 
     public TypeDefinitionModel getTypeDefinition() {
-        if (this.valueType == ValueCase.STRUCT) {
+        if (this.valueType == ValueCase.ENUM) {
+            return new TypeDefinitionModel(new InlineEnumDefModel());
+        } else if (this.valueType == ValueCase.STRUCT) {
             if (this.struct.getStructDefId() == null) {
                 return new TypeDefinitionModel();
             }
@@ -249,6 +256,9 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
     public VariableValue.Builder toProto() {
         VariableValue.Builder out = VariableValue.newBuilder();
         switch (valueType) {
+            case ENUM:
+                out.setEnum(enumValue.toProto());
+                break;
             case JSON_ARR:
                 if (this.deserializationError != null) {
                     out.setJsonArr((this.jsonStr));
@@ -1011,8 +1021,20 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         }
     }
 
+    public VariableValueModel enumName() throws LHVarSubError {
+        if (getValueType() != ValueCase.ENUM) {
+            throw new LHVarSubError(null, "Cannot resolve name() for var of type " + valueType);
+        }
+        if (enumValue == null || enumValue.getName() == null) {
+            throw new LHVarSubError(null, "Cannot get name of null enum");
+        }
+        return new VariableValueModel(enumValue.getName());
+    }
+
     public Object getVal() {
         switch (valueType) {
+            case ENUM:
+                return enumValue;
             case INT:
                 return this.intVal;
             case DOUBLE:
@@ -1098,6 +1120,11 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
                     default:
                         throw new LHVarSubError(null, "Unsupported type for coersion: " + otherType);
                 }
+            case INLINE_ENUM_DEF:
+                if (enumValue != null && otherType.getInlineEnumDef().contains(enumValue.getName())) {
+                    return asEnum();
+                }
+                break;
             case STRUCT_DEF_ID:
                 if (otherType.getStructDefId().equals(getTypeDefinition().getStructDefId())) {
                     return asStruct();
@@ -1154,6 +1181,13 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         throw new LHVarSubError(
                 null,
                 "Coercing from " + getTypeDefinition().getDefinedTypeCase() + "to " + otherType + " not supported.");
+    }
+
+    public VariableValueModel asEnum() throws LHVarSubError {
+        if (valueType == ValueCase.ENUM && enumValue != null) {
+            return getCopy();
+        }
+        throw new LHVarSubError(null, "Cant convert " + getTypeDefinition() + " to ENUM");
     }
 
     public VariableValueModel asStruct() throws LHVarSubError {
@@ -1353,6 +1387,11 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
     public VariableValueModel(StructModel struct) {
         valueType = ValueCase.STRUCT;
         this.struct = struct;
+    }
+
+    public VariableValueModel(EnumModel enumValue) {
+        valueType = ValueCase.ENUM;
+        this.enumValue = new EnumModel(enumValue.getName(), enumValue.getBackingValue());
     }
 
     public VariableValueModel(ArrayModel array) {

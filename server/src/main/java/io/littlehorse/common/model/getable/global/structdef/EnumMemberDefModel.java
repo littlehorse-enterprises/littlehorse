@@ -34,8 +34,10 @@ public class EnumMemberDefModel extends LHSerializable<EnumMemberDef> {
 
     @Override
     public EnumMemberDef.Builder toProto() {
-        var out = EnumMemberDef.newBuilder().setName(name);
-        if (backingValue != null) out.setBackingValue(backingValue);
+        EnumMemberDef.Builder out = EnumMemberDef.newBuilder().setName(name);
+        if (backingValue != null) {
+            out.setBackingValue(backingValue);
+        }
         return out;
     }
 }

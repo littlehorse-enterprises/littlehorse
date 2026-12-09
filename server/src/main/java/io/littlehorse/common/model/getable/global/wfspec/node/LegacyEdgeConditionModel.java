@@ -5,8 +5,10 @@ import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.exceptions.LHVarSubError;
 import io.littlehorse.common.exceptions.validation.InvalidEdgeException;
 import io.littlehorse.common.exceptions.validation.InvalidExpressionException;
+import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
 import io.littlehorse.common.model.getable.core.wfrun.ThreadRunModel;
+import io.littlehorse.common.model.getable.global.wfspec.EnumValidationUtils;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadSpecModel;
 import io.littlehorse.common.model.getable.global.wfspec.variable.VariableAssignmentModel;
@@ -79,6 +81,16 @@ public class LegacyEdgeConditionModel extends LHSerializable<LegacyEdgeCondition
         TypeDefinitionModel lhsType = lhsTypeOptional.get();
         TypeDefinitionModel rhsType = rhsTypeOptional.get();
 
+        try {
+            EnumValidationUtils.ComparisonOperandTypes operandTypes =
+                    EnumValidationUtils.validateEnumComparisonOperands(
+                            left, lhsType, comparator, right, rhsType, manager);
+            lhsType = operandTypes.lhsType();
+            rhsType = operandTypes.rhsType();
+        } catch (TypeValidationException e) {
+            throw new InvalidEdgeException(e.getMessage(), source.getName());
+        }
+
         Optional<String> errorMessage = checkTypeComparisonIncompatibility(lhsType, comparator, rhsType);
 
         if (errorMessage.isPresent()) {
@@ -98,6 +110,17 @@ public class LegacyEdgeConditionModel extends LHSerializable<LegacyEdgeCondition
         if (!rhsType.getComparisonRules().contains(rule)) {
             return Optional.of(
                     String.format("You cannot compare RHS type %s using Comparator %s", rhsType, comparator));
+        }
+        // Enums have the MAGNITUDE rule, so the checks below permit comparisons with other MAGNITUDE types.
+        // Reject IDENTITY and MAGNITUDE comparisons if an enum does not match the other type (except NULL).
+        if (rule != LHComparisonRule.INCLUDES
+                && lhsType.getDefinedTypeCase() != DefinedTypeCase.DEFINEDTYPE_NOT_SET
+                && (lhsType.getDefinedTypeCase() == DefinedTypeCase.INLINE_ENUM_DEF
+                        || rhsType.getDefinedTypeCase() == DefinedTypeCase.INLINE_ENUM_DEF)
+                && !lhsType.equals(rhsType)) {
+            return Optional.of(String.format(
+                    "You cannot compare LHS type %s with RHS type %s using Comparator %s",
+                    lhsType, rhsType, comparator));
         }
         if (rule == LHComparisonRule.IDENTITY) {
             boolean typesEqual = lhsType.equals(rhsType);

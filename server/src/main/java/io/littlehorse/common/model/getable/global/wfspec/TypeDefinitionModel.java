@@ -8,6 +8,7 @@ import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.core.variable.MapModel;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineArrayDefModel;
+import io.littlehorse.common.model.getable.global.structdef.InlineEnumDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineMapDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineStructDefModel;
 import io.littlehorse.common.model.getable.global.structdef.StructDefModel;
@@ -19,6 +20,7 @@ import io.littlehorse.common.model.getable.global.wfspec.variable.expression.Arr
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.BoolReturnTypeStrategy;
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.BytesReturnTypeStrategy;
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.DoubleReturnTypeStrategy;
+import io.littlehorse.common.model.getable.global.wfspec.variable.expression.EnumReturnTypeStrategy;
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.IntReturnTypeStrategy;
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.JsonArrReturnTypeStrategy;
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.JsonObjReturnTypeStrategy;
@@ -61,6 +63,7 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
     private InlineArrayDefModel inlineArrayDef;
     private InlineMapDefModel inlineMapDef;
     private InlineStructDefModel inlineStructDef;
+    private InlineEnumDefModel inlineEnumDef;
 
     public TypeDefinitionModel() {
         this.definedTypeCase = DefinedTypeCase.DEFINEDTYPE_NOT_SET;
@@ -108,6 +111,12 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
         this.masked = false;
     }
 
+    public TypeDefinitionModel(InlineEnumDefModel inlineEnumDef) {
+        this.definedTypeCase = DefinedTypeCase.INLINE_ENUM_DEF;
+        this.inlineEnumDef = Objects.requireNonNull(inlineEnumDef);
+        this.masked = false;
+    }
+
     public TypeDefinitionModel(TypeDefinitionModel other) {
         if (other == null) {
             this.definedTypeCase = DefinedTypeCase.DEFINEDTYPE_NOT_SET;
@@ -117,6 +126,9 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
         this.definedTypeCase = other.definedTypeCase;
 
         switch (other.definedTypeCase) {
+            case INLINE_ENUM_DEF:
+                this.inlineEnumDef = new InlineEnumDefModel(other.inlineEnumDef);
+                break;
             case PRIMITIVE_TYPE:
                 this.primitiveType = other.primitiveType;
                 break;
@@ -153,6 +165,9 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
         TypeDefinition.Builder out = TypeDefinition.newBuilder().setMasked(masked);
 
         switch (definedTypeCase) {
+            case INLINE_ENUM_DEF:
+                out.setInlineEnumDef(inlineEnumDef.toProto());
+                break;
             case PRIMITIVE_TYPE:
                 out.setPrimitiveType(primitiveType);
                 break;
@@ -184,6 +199,9 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
         this.definedTypeCase = p.getDefinedTypeCase();
 
         switch (definedTypeCase) {
+            case INLINE_ENUM_DEF:
+                this.inlineEnumDef = LHSerializable.fromProto(p.getInlineEnumDef(), InlineEnumDefModel.class, ctx);
+                break;
             case PRIMITIVE_TYPE:
                 this.primitiveType = p.getPrimitiveType();
                 break;
@@ -236,6 +254,8 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
                     case UNRECOGNIZED:
                 }
                 break;
+            case INLINE_ENUM_DEF:
+                return List.of(LHComparisonRule.IDENTITY, LHComparisonRule.MAGNITUDE);
             case STRUCT_DEF_ID:
             case INLINE_MAP_DEF:
             case INLINE_STRUCT_DEF:
@@ -280,6 +300,8 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
                 break;
             case STRUCT_DEF_ID:
                 return new StructReturnTypeStrategy(this.structDefId);
+            case INLINE_ENUM_DEF:
+                return new EnumReturnTypeStrategy(this.inlineEnumDef);
             case INLINE_ARRAY_DEF:
                 return new ArrayReturnTypeStrategy(this.inlineArrayDef);
             case INLINE_MAP_DEF:
@@ -389,6 +411,9 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
                     }
                 }
                 break;
+            case INLINE_ENUM_DEF:
+                inlineEnumDef.validate();
+                break;
             case INLINE_STRUCT_DEF:
                 inlineStructDef.validate(metadataManager);
                 break;
@@ -414,6 +439,9 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
                         inlineMapDef.getValueType().validateEmbeddedStructDefinitions(metadataManager);
                     }
                 }
+                break;
+            case INLINE_ENUM_DEF:
+                inlineEnumDef.validate();
                 break;
             case INLINE_STRUCT_DEF:
                 inlineStructDef.validate(metadataManager);
@@ -605,6 +633,17 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
             throws TypeValidationException {
         if (value.getValueType() == ValueCase.VALUE_NOT_SET) return;
 
+        if (definedTypeCase == DefinedTypeCase.INLINE_ENUM_DEF) {
+            if (value.getValueType() != ValueCase.ENUM
+                    || !inlineEnumDef.contains(value.getEnumValue().getName())) {
+                throw new TypeValidationException("Value is not a member of " + this);
+            }
+            Integer backingValue =
+                    inlineEnumDef.backingValueOf(value.getEnumValue().getName());
+            value.getEnumValue().setBackingValue(backingValue);
+            return;
+        }
+
         if (definedTypeCase == DefinedTypeCase.INLINE_STRUCT_DEF) {
             if (value.getValueType() != ValueCase.STRUCT) {
                 throw new TypeValidationException(String.format(
@@ -755,6 +794,8 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
                     return true;
                 }
                 return this.getInlineMapDef().equals(other.getInlineMapDef());
+            case INLINE_ENUM_DEF:
+                return this.inlineEnumDef.equals(other.inlineEnumDef);
             case INLINE_STRUCT_DEF:
                 return this.getInlineStructDef().equals(other.getInlineStructDef());
             case DEFINEDTYPE_NOT_SET:
@@ -775,6 +816,9 @@ public class TypeDefinitionModel extends LHSerializable<TypeDefinition> {
                 break;
             case STRUCT_DEF_ID:
                 result = String.format("Struct<%s,v%d>", structDefId.getName(), structDefId.getVersion());
+                break;
+            case INLINE_ENUM_DEF:
+                result = "Enum" + inlineEnumDef.toProto().getMembersList();
                 break;
             case INLINE_ARRAY_DEF:
                 result = String.format("Array<%s>", inlineArrayDef.getArrayType());
