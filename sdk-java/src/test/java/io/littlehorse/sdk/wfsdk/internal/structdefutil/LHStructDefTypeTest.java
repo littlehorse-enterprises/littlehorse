@@ -236,6 +236,16 @@ public class LHStructDefTypeTest {
     @LHStructDef("inline-dependency-holder")
     record InlineDependencyRecordHolder(InlinePojoWithNamedDependency nestedPojo) {}
 
+    @LHStructDef("enum-record")
+    public record EnumRecord(Direction direction) {}
+
+    @LHStructDef("enum-with-default")
+    public record EnumWithDefault(Direction direction) {
+        public EnumWithDefault() {
+            this(Direction.NORTH);
+        }
+    }
+
     static Stream<Arguments> structDefinitionParityTypes() {
         return Stream.of(
                 Arguments.of("primitive fields", Author.class, AuthorRecord.class),
@@ -559,16 +569,6 @@ public class LHStructDefTypeTest {
                 .containsExactlyElementsOf(classStructDef.getDependencyClasses().stream()
                         .map(LHStructDefType::getStructDefId)
                         .toList());
-    }
-
-    @LHStructDef("enum-record")
-    public record EnumRecord(Direction direction) {}
-
-    @LHStructDef("enum-with-default")
-    public record EnumWithDefault(Direction direction) {
-        public EnumWithDefault() {
-            this(Direction.NORTH);
-        }
     }
 
     @Test

@@ -177,7 +177,9 @@ public class LHLibUtil {
     }
 
     public static io.littlehorse.sdk.common.proto.Enum fromEnum(Enum<?> value) {
-        if (value == null) return null;
+        if (value == null) {
+            return null;
+        }
         return io.littlehorse.sdk.common.proto.Enum.newBuilder()
                 .setName(value.name())
                 .build();

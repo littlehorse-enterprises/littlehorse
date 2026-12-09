@@ -1,7 +1,6 @@
 package io.littlehorse.sdk.wfsdk.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +16,7 @@ import io.littlehorse.sdk.common.proto.InlineStruct;
 import io.littlehorse.sdk.common.proto.Node;
 import io.littlehorse.sdk.common.proto.PutWfSpecRequest;
 import io.littlehorse.sdk.common.proto.StructField;
+import io.littlehorse.sdk.common.proto.ThreadSpec;
 import io.littlehorse.sdk.common.proto.ThreadVarDef;
 import io.littlehorse.sdk.common.proto.TypeDefinition;
 import io.littlehorse.sdk.common.proto.VariableMutation;
@@ -51,6 +51,11 @@ public class WfRunVariableImplTest {
         @LHEnumValueDef(1)
         NORTH,
         @LHEnumValueDef(1)
+        EAST
+    }
+
+    enum SerializedNameDirection {
+        @SerializedName("east")
         EAST
     }
 
@@ -456,15 +461,14 @@ public class WfRunVariableImplTest {
 
     @Test
     void shouldRejectInvalidInlineEnumSchema() {
-        assertThatThrownBy(() -> Workflow.newWorkflow(
-                                "my-workflow",
-                                thread -> {
-                                    thread.declareInlineEnum("bad-direction", BadDirection.class);
-                                },
-                                new LHConfig())
-                        .compileWorkflow())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Duplicate enum backing value: 1");
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> Workflow.newWorkflow(
+                        "my-workflow",
+                        thread -> {
+                            thread.declareInlineEnum("bad-direction", BadDirection.class);
+                        },
+                        new LHConfig())
+                .compileWorkflow());
+        assertThat(ex.getMessage()).isEqualTo("Duplicate enum backing value: 1");
     }
 
     @Test
@@ -698,24 +702,19 @@ public class WfRunVariableImplTest {
         assertThat(mutation.getRhsAssignment().getLiteralValue().getStr()).isEqualTo("NORTH");
     }
 
-    enum SerializedNameDirection {
-        @SerializedName("east")
-        EAST
-    }
-
     @Test
     void shouldUseEnumNameInsteadOfSerializedNameForEnumLiterals() {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var dir = thread.declareInlineEnum("direction", SerializedNameDirection.class);
+                    WfRunVariable dir = thread.declareInlineEnum("direction", SerializedNameDirection.class);
                     dir.assign(SerializedNameDirection.EAST);
                     thread.execute("enum-task", SerializedNameDirection.EAST);
                 },
                 new LHConfig());
 
         PutWfSpecRequest pwf = wf.compileWorkflow();
-        var threadSpec = pwf.getThreadSpecsOrThrow(pwf.getEntrypointThreadName());
+        ThreadSpec threadSpec = pwf.getThreadSpecsOrThrow(pwf.getEntrypointThreadName());
         VariableMutation mutation = threadSpec.getNodesMap().values().stream()
                 .flatMap(node -> node.getOutgoingEdgesList().stream())
                 .flatMap(edge -> edge.getVariableMutationsList().stream())
@@ -742,8 +741,8 @@ public class WfRunVariableImplTest {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var direction = thread.declareInlineEnum("direction", Direction.class);
-                    var directionName = thread.declareStr("direction-name");
+                    WfRunVariable direction = thread.declareInlineEnum("direction", Direction.class);
+                    WfRunVariable directionName = thread.declareStr("direction-name");
                     directionName.assign(direction.name());
                 },
                 new LHConfig());
@@ -791,8 +790,8 @@ public class WfRunVariableImplTest {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var json = thread.declareJsonObj("json");
-                    var directionName = thread.declareStr("direction-name");
+                    WfRunVariable json = thread.declareJsonObj("json");
+                    WfRunVariable directionName = thread.declareStr("direction-name");
                     directionName.assign(json.jsonPath("$.direction").name());
                 },
                 new LHConfig());
@@ -817,7 +816,7 @@ public class WfRunVariableImplTest {
         Workflow wf = Workflow.newWorkflow(
                 "my-workflow",
                 thread -> {
-                    var directionName = thread.declareStr("direction-name");
+                    WfRunVariable directionName = thread.declareStr("direction-name");
                     directionName.assign(thread.execute("enum-task").name());
                 },
                 new LHConfig());

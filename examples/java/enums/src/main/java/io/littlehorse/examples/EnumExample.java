@@ -24,7 +24,9 @@ public class EnumExample {
                     WfRunVariable summary = wf.declareStr("summary").required();
                     WfRunVariable priority = wf.declareInlineEnum("priority", Priority.class);
 
-                    priority.assign(wf.execute("classify-priority", summary));
+                    wf.doIf(priority.isEqualTo(null), then -> {
+                        priority.assign(then.execute("classify-priority", summary));
+                    });
 
                     // The server compares the backing values. HIGH (10) and CRITICAL (11) are
                     // greater than MEDIUM (1).

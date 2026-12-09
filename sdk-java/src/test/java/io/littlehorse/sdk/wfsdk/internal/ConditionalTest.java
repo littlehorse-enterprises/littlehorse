@@ -19,6 +19,7 @@ import io.littlehorse.sdk.common.proto.VariableMutationType;
 import io.littlehorse.sdk.common.proto.VariableType;
 import io.littlehorse.sdk.common.proto.VariableValue;
 import io.littlehorse.sdk.testutils.Direction;
+import io.littlehorse.sdk.wfsdk.NodeOutput;
 import io.littlehorse.sdk.wfsdk.WfRunVariable;
 import io.littlehorse.sdk.wfsdk.Workflow;
 import io.littlehorse.sdk.wfsdk.WorkflowIfStatement;
@@ -656,7 +657,7 @@ public class ConditionalTest {
                     "my-workflow",
                     thread -> {
                         WfRunVariable direction = thread.declareInlineEnum("direction", Direction.class);
-                        var output = thread.execute("enum-task");
+                        NodeOutput output = thread.execute("enum-task");
                         thread.doIf(direction.isEqualTo(output), branch -> branch.execute("matched"));
                     },
                     new LHConfig());
