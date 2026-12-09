@@ -17,6 +17,7 @@ import LinkWithTenant from '@/app/(authenticated)/[tenantId]/components/LinkWith
 import { FC, useEffect, useMemo, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { getVariableFilterValue } from '@/app/utils/variables'
+import { EnumSelect } from '../../../components/Forms/components/EnumSelect'
 import { VariableFilter } from './types'
 
 const searchableVarDefs = (spec: WorkflowDefinition): VariableDef[] => {
@@ -155,7 +156,14 @@ export const WfRunsHeader: FC<Props> = ({
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-3">
-                <Select value={selectedDef?.name ?? selectedName} onValueChange={name => setSelectedName(name)}>
+                <Select
+                  value={selectedDef?.name ?? selectedName}
+                  onValueChange={name => {
+                    setSelectedName(name)
+                    setValueDraft('')
+                    setValueError(null)
+                  }}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Variable" />
                   </SelectTrigger>
@@ -167,17 +175,28 @@ export const WfRunsHeader: FC<Props> = ({
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
-                  placeholder="Variable value…"
-                  value={valueDraft}
-                  onChange={e => {
-                    setValueDraft(e.target.value)
-                    if (valueError) setValueError(null)
-                  }}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') applyFilter()
-                  }}
-                />
+                {selectedDef?.typeDef?.definedType?.oneofKind === 'inlineEnumDef' ? (
+                  <EnumSelect
+                    inlineEnumDef={selectedDef.typeDef.definedType.inlineEnumDef}
+                    value={valueDraft}
+                    onValueChange={value => {
+                      setValueDraft(value)
+                      if (valueError) setValueError(null)
+                    }}
+                  />
+                ) : (
+                  <Input
+                    placeholder="Variable value…"
+                    value={valueDraft}
+                    onChange={e => {
+                      setValueDraft(e.target.value)
+                      if (valueError) setValueError(null)
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') applyFilter()
+                    }}
+                  />
+                )}
                 {valueError && <p className="text-xs text-destructive">{valueError}</p>}
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" onClick={applyFilter} disabled={!selectedDef || !valueDraft.trim()}>

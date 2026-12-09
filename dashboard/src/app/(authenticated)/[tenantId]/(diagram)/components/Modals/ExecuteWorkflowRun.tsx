@@ -89,17 +89,16 @@ export const ExecuteWorkflowRun: FC<Modal<WfSpec>> = ({ data: wfSpec }) => {
 
         // Container types (Map/Array) are entered as human-friendly JSON in a textarea
         // (e.g. {"one":1}) and need the declared key/element types to build proper entries.
-        // fromJson would reject that shape and the create() fallback below would silently
-        // produce an EMPTY container, discarding the user's data.
-        if (caseName === 'map' || caseName === 'array') {
+        // Enums are selected as member-name strings and must wrap into `{ name }`.
+        if (caseName === 'map' || caseName === 'array' || caseName === 'enum') {
+          if (caseName === 'enum' && !primitiveValues[key]) return acc
           try {
             acc[transformedKey] = getTypedVariableValueFromTypeDef(
               variableDef?.varDef?.typeDef,
               String(primitiveValues[key])
             )
           } catch {
-            // Field-level validation already blocks invalid JSON before submit; if something
-            // still slips through, omit the variable rather than send an empty container.
+            // Field-level validation blocks invalid values before submit.
           }
           return acc
         }
