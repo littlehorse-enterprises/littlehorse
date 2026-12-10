@@ -3,6 +3,8 @@ package io.littlehorse.sdk.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import io.littlehorse.sdk.common.adapter.LHStringAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
@@ -20,6 +22,8 @@ import io.littlehorse.sdk.common.proto.WfRunId;
 import io.littlehorse.sdk.worker.LHStructDef;
 import io.littlehorse.sdk.worker.LHStructField;
 import io.littlehorse.sdk.worker.LHStructIgnore;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -1136,5 +1140,27 @@ public class LHLibUtilTest {
         PersonReorderedUx deserialized = (PersonReorderedUx) LHLibUtil.varValToObj(serialized, PersonReorderedUx.class);
 
         assertThat(deserialized).isEqualTo(new PersonReorderedUx(30, "Alice"));
+    }
+
+    @Test
+    void preciseNumberStrategyOnlyWidensNumbersThatWouldLoseDigits() {
+        Gson gson = new GsonBuilder()
+                .setObjectToNumberStrategy(LHLibUtil.PRECISE_NUMBER_STRATEGY)
+                .create();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> parsed = gson.fromJson(
+                "{\"long\":42,\"double\":0.1,\"exponent\":1e2,\"bigInt\":123456789012345678901234567890,"
+                        + "\"bigDecimal\":0.36183198634952540293847561}",
+                Map.class);
+
+        assertThat(parsed.get("long")).isEqualTo(42L);
+        assertThat(parsed.get("double")).isEqualTo(0.1);
+        assertThat(parsed.get("exponent")).isEqualTo(100.0);
+        assertThat(parsed.get("bigInt")).isEqualTo(new BigInteger("123456789012345678901234567890"));
+        assertThat(parsed.get("bigDecimal")).isEqualTo(new BigDecimal("0.36183198634952540293847561"));
+        assertThat(gson.toJson(parsed))
+                .contains("123456789012345678901234567890")
+                .contains("0.36183198634952540293847561");
     }
 }
