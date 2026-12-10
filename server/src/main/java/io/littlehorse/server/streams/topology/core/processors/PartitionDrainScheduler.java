@@ -4,6 +4,7 @@ import static com.google.protobuf.util.Timestamps.fromMillis;
 
 import io.littlehorse.common.LHConstants;
 import io.littlehorse.common.LHServerConfig;
+import io.littlehorse.common.Storeable;
 import io.littlehorse.common.model.LHTimer;
 import io.littlehorse.common.model.PartitionCountedTagModel;
 import io.littlehorse.common.model.PartitionMetricWindowModel;
@@ -12,6 +13,7 @@ import io.littlehorse.common.model.corecommand.subcommand.UpdateCountedTagModel;
 import io.littlehorse.common.model.getable.objectId.PrincipalIdModel;
 import io.littlehorse.common.model.getable.objectId.TenantIdModel;
 import io.littlehorse.common.model.metadatacommand.subcommand.AggregateWindowMetricsModel;
+import io.littlehorse.common.proto.StoreableType;
 import io.littlehorse.common.util.LHUtil;
 import io.littlehorse.server.streams.store.LHKeyValueIterator;
 import io.littlehorse.server.streams.storeinternals.MetricsHintModel;
@@ -39,8 +41,10 @@ import org.apache.kafka.streams.processor.api.Record;
  *       The drain removes an entry from the buffer and deletes it from the store as two steps, and
  *       command processing reads the buffer then falls back to the store. Those only compose
  *       correctly because both run on the Streams thread — see the buffer's javadoc.</li>
- *   <li>Each flush drains live counted tags and replays one batch of persisted deltas from the
- *       previous partition owner. Commands can run between replay batches.</li>
+ *   <li>There is nothing expensive to offload. Everything here is bounded by one flush interval:
+ *       counted tags are fully drained on every tick, and metric windows are bounded by the number
+ *       of active specs in the last minute. Neither can grow into the kind of unbounded RocksDB scan
+ *       that motivated moving the other two.</li>
  * </ul>
  */
 @Slf4j
@@ -59,10 +63,11 @@ class PartitionDrainScheduler {
     private final BooleanSupplier metricsCatchUpComplete;
 
     /**
-     * First store key to read on the next flush. Empty starts at the first tenant, null ends replay.
-     * Each batch opens a fresh iterator so it sees updates made since the last flush.
+     * The counted-tag replay is deliberately NOT a background job. Unlike metric windows, live
+     * processing writes to the very same keys the replay scans, so doing it against a stale IQ
+     * snapshot would delete counts that the Streams thread had incremented in the meantime.
      */
-    private String nextCountedTagKey = "";
+    private boolean countedTagsCaughtUp;
 
     PartitionDrainScheduler(
             PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows,
@@ -81,10 +86,11 @@ class PartitionDrainScheduler {
      * Called by the unified punctuator.
      */
     void punctuate(ClusterScopedStore store) {
-        flushFromMemory(store);
-        if (nextCountedTagKey != null) {
-            replayCountedTagBatch(store);
+        if (!countedTagsCaughtUp) {
+            catchUpCountedTags(store);
+            countedTagsCaughtUp = true;
         }
+        flushFromMemory(store);
         if (metricsCatchUpComplete.getAsBoolean()) {
             long lastWindowTime = LHUtil.getCurrentWindowDate().getTime() - (2 * 60 * 1000L);
             store.put(new MetricsHintModel(fromMillis(lastWindowTime)));
@@ -95,7 +101,7 @@ class PartitionDrainScheduler {
      * Resets the flusher state (e.g., on partition close).
      */
     void reset() {
-        nextCountedTagKey = "";
+        this.countedTagsCaughtUp = false;
     }
 
     private void flushFromMemory(ClusterScopedStore store) {
@@ -127,19 +133,17 @@ class PartitionDrainScheduler {
         }
     }
 
-    private void replayCountedTagBatch(ClusterScopedStore store) {
-        // Keys start with a tenant ID. '~' sorts after all valid tenant IDs.
-        // Flushing live tags first deletes their store entries, including any updated since the last batch.
+    private void catchUpCountedTags(ClusterScopedStore store) {
+        String prefix = Storeable.getSubstorePrefix(StoreableType.PARTITION_COUNTED_TAG);
         try (LHKeyValueIterator<PartitionCountedTagModel> iter =
-                store.range(nextCountedTagKey, "~", PartitionCountedTagModel.class)) {
-            for (int i = 0; i < LHConstants.COUNTED_TAG_REPLAY_BATCH_SIZE && iter.hasNext(); i++) {
+                store.prefixScan(prefix, PartitionCountedTagModel.class)) {
+            while (iter.hasNext()) {
                 PartitionCountedTagModel tag = iter.next().getValue();
                 if (tag != null) {
                     forwardCountedTag(tag);
                     store.delete(tag);
                 }
             }
-            nextCountedTagKey = iter.hasNext() ? iter.next().getKey() : null;
         }
     }
 
