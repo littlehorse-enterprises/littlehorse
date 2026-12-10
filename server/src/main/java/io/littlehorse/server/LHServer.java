@@ -22,6 +22,7 @@ import io.littlehorse.server.streams.BackendInternalComms;
 import io.littlehorse.server.streams.CommandSender;
 import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.ServerTopologyV2;
+import io.littlehorse.server.streams.stores.CountedTagBuffers;
 import io.littlehorse.server.streams.taskqueue.PollTaskRequestObserver;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
 import io.littlehorse.server.streams.topology.core.CoreStoreProvider;
@@ -71,6 +72,7 @@ public class LHServer {
     private final RequestQuotaManager requestQuotaManager;
     private final QuotaUsageReporter quotaUsageReporter;
     private final CommandProcessorMetrics commandProcessorMetrics = new CommandProcessorMetrics();
+    private final CountedTagBuffers countedTagBuffers = new CountedTagBuffers();
 
     private RequestExecutionContext requestContext() {
         return contextKey.get();
@@ -182,6 +184,10 @@ public class LHServer {
      */
     public CoreStoreProvider getCoreStoreProvider() {
         return coreStoreProvider;
+    }
+
+    public CountedTagBuffers getCountedTagBuffers() {
+        return countedTagBuffers;
     }
 
     /*
