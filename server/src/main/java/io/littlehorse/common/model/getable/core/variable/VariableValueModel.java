@@ -65,6 +65,14 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
 
     private String jsonStr;
 
+    // Parsing JSON numbers into Long/Double can lose precision. When that happens we keep the received
+    // numbers' exact text and return it for as long as the parsed value still serializes unchanged.
+    @Getter(AccessLevel.NONE)
+    private String exactJson;
+
+    @Getter(AccessLevel.NONE)
+    private String parsedJsonAtLoad;
+
     public static VariableValueModel fromProto(VariableValue proto, ExecutionContext context) {
         VariableValueModel out = new VariableValueModel();
         out.initFrom(proto, context);
@@ -89,6 +97,7 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             case JSON_ARR:
                 try {
                     jsonArrVal = LHUtil.strToJsonArr(p.getJsonArr());
+                    preserveExactJson(p.getJsonArr(), jsonArrVal);
                 } catch (JsonSyntaxException jsonSyntaxException) {
                     jsonStr = p.getJsonArr();
                     this.deserializationError = "Error deserializing JSON Arr";
@@ -98,6 +107,7 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             case JSON_OBJ:
                 try {
                     jsonObjVal = LHUtil.strToJsonObj(p.getJsonObj());
+                    preserveExactJson(p.getJsonObj(), jsonObjVal);
                 } catch (JsonSyntaxException jsonSyntaxException) {
                     jsonStr = p.getJsonObj();
                     this.deserializationError = "Error deserializing JSON Obj";
@@ -253,14 +263,14 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
                 if (this.deserializationError != null) {
                     out.setJsonArr((this.jsonStr));
                 } else if (jsonArrVal != null) {
-                    out.setJsonArr(LHUtil.objToString(jsonArrVal));
+                    out.setJsonArr(serializeJson(jsonArrVal));
                 }
                 break;
             case JSON_OBJ:
                 if (this.deserializationError != null) {
                     out.setJsonObj(this.jsonStr);
                 } else if (jsonObjVal != null) {
-                    out.setJsonObj(LHUtil.objToString(jsonObjVal));
+                    out.setJsonObj(serializeJson(jsonObjVal));
                 }
                 break;
             case DOUBLE:
@@ -311,6 +321,28 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         }
 
         return out;
+    }
+
+    private void preserveExactJson(String received, Object parsed) {
+        if (parsed == null) return;
+        try {
+            String parsedJson = LHUtil.objToString(parsed);
+            if (received.equals(parsedJson)) return;
+
+            String exact = LHUtil.toCompactJsonPreservingNumbers(received);
+            if (!exact.equals(parsedJson)) {
+                exactJson = exact;
+                parsedJsonAtLoad = parsedJson;
+            }
+        } catch (RuntimeException exn) {
+            // Best effort: fall back to serializing the parsed value.
+        }
+    }
+
+    private String serializeJson(Object parsed) {
+        String current = LHUtil.objToString(parsed);
+        // Comparing serialized output also catches in-place edits made through getJsonObjVal()/getJsonArrVal().
+        return exactJson != null && current.equals(parsedJsonAtLoad) ? exactJson : current;
     }
 
     public VariableValueModel getCopy() {

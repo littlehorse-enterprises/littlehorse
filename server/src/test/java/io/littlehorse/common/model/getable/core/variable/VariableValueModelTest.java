@@ -504,4 +504,36 @@ public class VariableValueModelTest {
         assertThat(result.getTypeDefinition().getPrimitiveType()).isEqualTo(VariableType.INT);
         assertThat(result.getIntVal()).isEqualTo(9L);
     }
+
+    private static final String HIGH_PRECISION_OBJ =
+            "{\"amount\": 0.36183198634952540293847561, \"wei\": 123456789012345678901234567890, \"price\": 12.50}";
+    private static final String HIGH_PRECISION_OBJ_COMPACT =
+            "{\"amount\":0.36183198634952540293847561,\"wei\":123456789012345678901234567890,\"price\":12.50}";
+
+    @Test
+    void shouldPreserveUnmodifiedJsonNumbersExactly() {
+        VariableValueModel obj = VariableValueModel.fromProto(
+                VariableValue.newBuilder().setJsonObj(HIGH_PRECISION_OBJ).build(), mock());
+        VariableValueModel arr = VariableValueModel.fromProto(
+                VariableValue.newBuilder()
+                        .setJsonArr("[1.000000000000000000001, 2]")
+                        .build(),
+                mock());
+
+        assertThat(obj.toProto().getJsonObj()).isEqualTo(HIGH_PRECISION_OBJ_COMPACT);
+        assertThat(obj.getCopy().toProto().getJsonObj()).isEqualTo(HIGH_PRECISION_OBJ_COMPACT);
+        assertThat(arr.toProto().getJsonArr()).isEqualTo("[1.000000000000000000001,2]");
+    }
+
+    @Test
+    void shouldReserializeJsonNumbersOnceValueIsModified() {
+        VariableValueModel obj = VariableValueModel.fromProto(
+                VariableValue.newBuilder().setJsonObj(HIGH_PRECISION_OBJ).build(), mock());
+
+        obj.getJsonObjVal().put("note", "changed");
+
+        assertThat(obj.toProto().getJsonObj())
+                .isEqualTo("{\"amount\":0.3618319863495254,\"wei\":1.2345678901234568E29,\"price\":12.5,"
+                        + "\"note\":\"changed\"}");
+    }
 }

@@ -10,6 +10,7 @@ import com.cronutils.parser.CronParser;
 import com.google.common.hash.Hashing;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParser;
 import com.google.gson.ToNumberPolicy;
 import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
@@ -233,6 +234,14 @@ public class LHUtil {
     @SuppressWarnings("unchecked")
     public static Map<String, Object> strToJsonObj(String jsonStr) {
         return LH_GSON.fromJson(jsonStr, Map.class);
+    }
+
+    /**
+     * Compacts a JSON document the same way as {@link #objToString(Object)}, except that every number keeps the
+     * exact text it was written with instead of being converted to a Long or Double.
+     */
+    public static String toCompactJsonPreservingNumbers(String jsonStr) {
+        return LH_GSON.toJson(JsonParser.parseString(jsonStr));
     }
 
     public static String b64Encode(byte[] bytes) {
