@@ -88,9 +88,9 @@ public class TagStorageManager {
     }
 
     private PartitionCountedTagModel getOrCreateCountedTag(TenantIdModel tenantId, String tagAttributes) {
-        PartitionCountedTagModel current = countedTags.get(tagAttributes);
+        String storeKey = new PartitionCountedTagModel(tenantId, tagAttributes).getStoreKey();
+        PartitionCountedTagModel current = countedTags.get(storeKey);
         if (current == null) {
-            String storeKey = new PartitionCountedTagModel(tenantId, tagAttributes).getStoreKey();
             current = clusterScopedStore.get(storeKey, PartitionCountedTagModel.class);
         }
         if (current == null) {

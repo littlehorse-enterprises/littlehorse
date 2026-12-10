@@ -18,7 +18,8 @@ import java.util.function.Predicate;
  * ready for downstream delivery.
  *
  * <p><b>Thread safety:</b> This class is NOT thread-safe. It must only be accessed from the
- * Kafka Streams {@code CommandProcessor} that owns the instance of this class.
+ * Kafka Streams thread that owns the task. The regular and timer command processors in a task
+ * share the same counted-tag buffer.
  *
  * <p>This is not merely a note about data races: readers consult the buffer <i>and then fall back to
  * the store</i> on a miss, while the drain removes an entry from the buffer and deletes it from the
@@ -40,8 +41,8 @@ public class PartitionLocalBuffer<T extends Storeable<?>> {
 
     /**
      * The first thread to touch this buffer. Kafka Streams hands a task to exactly one StreamThread
-     * at a time, and {@code ServerTopologyV2} builds a fresh CommandProcessor (hence a fresh buffer)
-     * per assignment, so this is stable for the buffer's lifetime.
+     * at a time. Processor-local buffers and the task's shared counted-tag buffer are created
+     * with their owning processor or core task.
      */
     private Thread owner;
 

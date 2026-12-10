@@ -22,6 +22,7 @@ import io.littlehorse.server.TestCoreProcessorContext;
 import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.store.StoredGetable;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
+import io.littlehorse.server.streams.stores.CountedTagBuffers;
 import io.littlehorse.server.streams.stores.PartitionLocalBuffer;
 import io.littlehorse.server.streams.stores.TenantScopedStore;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
@@ -90,6 +91,7 @@ public class CommandProcessorTest {
         commandProcessor = new CommandProcessor(config, server, metadataCache, taskQueueManager, mock(), mock());
         nativeInMemoryStore.init(mockProcessorContext.getStateStoreContext(), nativeInMemoryStore);
         globalInMemoryStore.init(mockProcessorContext.getStateStoreContext(), globalInMemoryStore);
+        when(server.getCountedTagBuffers()).thenReturn(new CountedTagBuffers());
         // init() spawns the per-partition background worker, which reads through this provider.
         // Resolved lazily: TestCoreProcessorContext re-registers its own stores into the mock
         // context, and the worker must see the same ones the processor writes to.
