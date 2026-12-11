@@ -71,6 +71,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 public class LHLibUtil {
 
@@ -205,19 +206,27 @@ public class LHLibUtil {
     }
 
     /**
-     * Opt-in setting, read once from a JVM system property or environment variable of this name. When
-     * {@code true}, JSON numbers read into {@code Object}-typed fields (such as {@code Map<String, Object>}) become
-     * a {@link BigInteger} or {@link BigDecimal} if a {@code Long} or {@code Double} would lose digits. Numbers
-     * that fit are still read as {@code Long} or {@code Double}.
+     * EXPERIMENTAL: Opt-in setting, read once at class load from a JVM system property ({@code -D}) first,
+     * then an environment variable of this name. Because {@link #LH_GSON} is static, this setting is not read
+     * from {@code LHConfig} properties files and may be replaced once configurable JSON serializers are exposed
+     * via {@code LHConfig}.
+     *
+     * <p>Defaults to {@code false} ({@link ToNumberPolicy#LONG_OR_DOUBLE}). When {@code true}, JSON numbers read
+     * into {@code Object}-typed fields (such as {@code Map<String, Object>}) become a {@link BigInteger} or
+     * {@link BigDecimal} only when {@code Long} or {@code Double} would lose digits; numbers that fit are still
+     * read as {@code Long} or {@code Double}.
      */
-    public static final String JSON_PRESERVE_NUMBER_PRECISION_KEY = "LHC_JSON_PRESERVE_NUMBER_PRECISION";
+    public static final String X_JSON_PRESERVE_NUMBER_PRECISION_KEY = "LHC_X_JSON_PRESERVE_NUMBER_PRECISION";
 
     static final ToNumberStrategy PRECISE_NUMBER_STRATEGY = in -> {
         String text = in.nextString();
         try {
             if (text.indexOf('.') < 0 && text.indexOf('e') < 0 && text.indexOf('E') < 0) {
-                BigInteger value = new BigInteger(text);
-                return value.bitLength() < Long.SIZE ? (Number) value.longValue() : value;
+                try {
+                    return Long.parseLong(text);
+                } catch (NumberFormatException ignored) {
+                    return new BigInteger(text);
+                }
             }
             BigDecimal value = new BigDecimal(text);
             double asDouble = value.doubleValue();
@@ -230,8 +239,13 @@ public class LHLibUtil {
     };
 
     private static ToNumberStrategy objectToNumberStrategy() {
-        String setting = System.getProperty(JSON_PRESERVE_NUMBER_PRECISION_KEY);
-        if (setting == null) setting = System.getenv(JSON_PRESERVE_NUMBER_PRECISION_KEY);
+        return objectToNumberStrategy(System::getProperty, System::getenv);
+    }
+
+    static ToNumberStrategy objectToNumberStrategy(
+            Function<String, String> systemPropertyLookup, Function<String, String> envLookup) {
+        String setting = systemPropertyLookup.apply(X_JSON_PRESERVE_NUMBER_PRECISION_KEY);
+        if (setting == null) setting = envLookup.apply(X_JSON_PRESERVE_NUMBER_PRECISION_KEY);
         return Boolean.parseBoolean(setting) ? PRECISE_NUMBER_STRATEGY : ToNumberPolicy.LONG_OR_DOUBLE;
     }
 
