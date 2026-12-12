@@ -3,7 +3,6 @@ package io.littlehorse.server.streams.topology.core.processors;
 import io.littlehorse.common.LHServerConfig;
 import io.littlehorse.server.LHServer;
 import io.littlehorse.server.monitoring.metrics.CommandProcessorMetrics;
-import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
 import io.littlehorse.server.streams.topology.core.CommandProcessorOutput;
 import io.littlehorse.server.streams.util.AsyncWaiters;
@@ -24,8 +23,6 @@ public class TimerCommandProcessor extends CommandProcessor {
 
     @Override
     public void init(final ProcessorContext<String, CommandProcessorOutput> ctx) {
-        this.ctx = ctx;
-        this.nativeStore = ctx.getStateStore(ServerTopology.CORE_STORE);
-        this.globalStore = ctx.getStateStore(ServerTopology.GLOBAL_METADATA_STORE);
+        initStores(ctx);
     }
 }

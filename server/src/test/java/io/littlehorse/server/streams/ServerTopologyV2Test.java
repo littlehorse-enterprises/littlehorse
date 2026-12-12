@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import io.littlehorse.common.LHServerConfig;
 import io.littlehorse.server.LHServer;
 import io.littlehorse.server.monitoring.metrics.CommandProcessorMetrics;
+import io.littlehorse.server.streams.stores.CountedTagBuffers;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
 import io.littlehorse.server.streams.util.AsyncWaiters;
 import io.littlehorse.server.streams.util.MetadataCache;
@@ -32,6 +33,7 @@ public class ServerTopologyV2Test {
         when(config.getCoreCmdTopicName()).thenReturn("core-cmd-topic");
         when(config.getRepartitionTopicName()).thenReturn("repartition-topic");
         when(config.getMetadataCmdTopicName()).thenReturn("metadata-topic");
+        when(server.getCountedTagBuffers()).thenReturn(new CountedTagBuffers());
     }
 
     @Test
