@@ -1010,6 +1010,11 @@ describe('Enum support', () => {
       value: { oneofKind: 'enum', enum: { name: 'EAST' } },
     })
     expect(() => getTypedVariableValueFromTypeDef(directionEnumDef, 'WEST')).toThrow('Invalid enum member: WEST')
+    const emptyEnumDef: TypeDefinition = {
+      definedType: { oneofKind: 'inlineEnumDef', inlineEnumDef: { members: [] } },
+      masked: false,
+    }
+    expect(() => getTypedVariableValueFromTypeDef(emptyEnumDef, 'NORTH')).toThrow('Invalid enum member: NORTH')
 
     const arrayEnum: TypeDefinition = {
       definedType: { oneofKind: 'inlineArrayDef', inlineArrayDef: { arrayType: directionEnumDef } },
@@ -1017,5 +1022,41 @@ describe('Enum support', () => {
     }
     const arrayValue = getTypedVariableValueFromTypeDef(arrayEnum, '["NORTH","SOUTH"]')
     expect(getVariableValue(arrayValue)).toEqual('["NORTH","SOUTH"]')
+  })
+
+  it('formats enumName variable assignments and resolves nodeOutput operands', () => {
+    const varEnumName: VariableAssignment = {
+      path: { oneofKind: undefined },
+      source: {
+        oneofKind: 'enumName',
+        enumName: {
+          operand: {
+            path: { oneofKind: undefined },
+            source: { oneofKind: 'variableName', variableName: 'priority' },
+          },
+        },
+      },
+    }
+    expect(getVariable(varEnumName)).toEqual('{priority}.name()')
+
+    const nodeOutputEnumName: VariableAssignment = {
+      path: { oneofKind: undefined },
+      source: {
+        oneofKind: 'enumName',
+        enumName: {
+          operand: {
+            path: { oneofKind: undefined },
+            source: { oneofKind: 'nodeOutput', nodeOutput: { nodeName: 'pick-priority' } },
+          },
+        },
+      },
+    }
+    expect(getVariable(nodeOutputEnumName)).toEqual('pick-priority.name()')
+    const context: VariableDisplayContext = {
+      nodeOutputValues: {
+        'pick-priority': VariableValue.create({ value: { oneofKind: 'enum', enum: { name: 'CRITICAL' } } }),
+      },
+    }
+    expect(getVariable(nodeOutputEnumName, 0, context)).toEqual('CRITICAL.name()')
   })
 })

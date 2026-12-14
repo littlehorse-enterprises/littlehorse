@@ -157,6 +157,8 @@ export const getVariable = (variable: VariableAssignment, depth = 0, context?: V
       return getValueFromVariableName(variable.source, variable.path)
     case 'sizeOf':
       return `${getVariable(variable.source.sizeOf.operand!, depth + 1, context)}.size()`
+    case 'enumName':
+      return `${getVariable(variable.source.enumName.operand!, depth + 1, context)}.name()`
     case 'mapBuilder':
       return `{${variable.source.mapBuilder.entries
         .map(e => `${getVariable(e.key!, depth + 1, context)}: ${getVariable(e.value!, depth + 1, context)}`)
@@ -466,10 +468,10 @@ const jsonValueToVariableValue = (typeDef: TypeDefinition | undefined, value: un
     case 'inlineEnumDef': {
       if (typeof value !== 'string') throw new Error('Expected a string for Enum')
       const members = definedType.inlineEnumDef.members
-      if (members.length > 0 && !members.some(m => m.name === value)) {
+      if (!members.some(m => m.name === value)) {
         throw new Error(`Invalid enum member: ${value}`)
       }
-      return VariableValue.create({ value: { oneofKind: 'enum', enum: { name: value } } })
+      return getTypedVariableValue('enum', value)
     }
     default:
       throw new Error('Unsupported type for value conversion.')
