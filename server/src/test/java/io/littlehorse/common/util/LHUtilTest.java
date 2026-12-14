@@ -14,6 +14,15 @@ import org.junit.jupiter.api.Test;
 class LHUtilTest {
 
     @Test
+    void shouldRejectPartialMapMatches() {
+        Map<String, Object> full = LHUtil.strToJsonObj("{\"id\":42,\"status\":\"paid\"}");
+        Map<String, Object> partial = LHUtil.strToJsonObj("{\"id\":42}");
+
+        assertFalse(LHUtil.deepEquals(full, partial));
+        assertFalse(LHUtil.deepEquals(partial, full));
+    }
+
+    @Test
     void shouldCalculateNextDateFromCronExpression() {
         String cronExpression = "5 0 * 8 *";
         Date dateAt = timeToDate(LocalDateTime.of(2300, 1, 2, 1, 0, 0));
