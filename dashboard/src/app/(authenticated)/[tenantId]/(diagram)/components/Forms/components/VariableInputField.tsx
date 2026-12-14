@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { VariableValueCase } from '@/app/utils'
 import { TypeDefinition } from 'littlehorse-client/proto'
-import { EnumSelect } from './EnumSelect'
+import { SelectEnum } from './SelectEnum'
 import { TimestampPicker } from './TimestampPicker'
 
 interface VariableInputFieldProps {
@@ -29,15 +29,14 @@ export default function VariableInputField({
     case 'enum': {
       const inlineEnumDef =
         typeDef?.definedType?.oneofKind === 'inlineEnumDef' ? typeDef.definedType.inlineEnumDef : undefined
-      if (inlineEnumDef && inlineEnumDef.members.length > 0) {
-        return <EnumSelect inlineEnumDef={inlineEnumDef} value={contentValue} onValueChange={setContentValue} />
-      }
+      const hasMembers = Boolean(inlineEnumDef && inlineEnumDef.members.length > 0)
       return (
-        <Input
-          type="text"
+        <SelectEnum
+          inlineEnumDef={inlineEnumDef ?? { members: [] }}
           value={contentValue}
-          onChange={e => setContentValue(e.target.value)}
-          placeholder="Enter enum member name"
+          onValueChange={setContentValue}
+          disabled={!hasMembers}
+          placeholder={!hasMembers ? 'No enum members available' : undefined}
         />
       )
     }

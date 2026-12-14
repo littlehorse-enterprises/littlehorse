@@ -17,7 +17,7 @@ import LinkWithTenant from '@/app/(authenticated)/[tenantId]/components/LinkWith
 import { FC, useEffect, useMemo, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { getVariableFilterValue } from '@/app/utils/variables'
-import { EnumSelect } from '../../../components/Forms/components/EnumSelect'
+import { SelectEnum } from '../../../components/Forms/components/SelectEnum'
 import { VariableFilter } from './types'
 
 const searchableVarDefs = (spec: WorkflowDefinition): VariableDef[] => {
@@ -159,9 +159,15 @@ export const WfRunsHeader: FC<Props> = ({
                 <Select
                   value={selectedDef?.name ?? selectedName}
                   onValueChange={name => {
+                    const nextDef = variables.find(v => v.name === name)
+                    const involvesEnum =
+                      selectedDef?.typeDef?.definedType?.oneofKind === 'inlineEnumDef' ||
+                      nextDef?.typeDef?.definedType?.oneofKind === 'inlineEnumDef'
                     setSelectedName(name)
-                    setValueDraft('')
-                    setValueError(null)
+                    if (involvesEnum) {
+                      setValueDraft('')
+                      setValueError(null)
+                    }
                   }}
                 >
                   <SelectTrigger>
@@ -176,7 +182,7 @@ export const WfRunsHeader: FC<Props> = ({
                   </SelectContent>
                 </Select>
                 {selectedDef?.typeDef?.definedType?.oneofKind === 'inlineEnumDef' ? (
-                  <EnumSelect
+                  <SelectEnum
                     inlineEnumDef={selectedDef.typeDef.definedType.inlineEnumDef}
                     value={valueDraft}
                     onValueChange={value => {

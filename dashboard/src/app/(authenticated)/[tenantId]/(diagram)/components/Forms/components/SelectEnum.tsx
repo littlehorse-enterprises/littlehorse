@@ -2,9 +2,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { InlineEnumDef } from 'littlehorse-client/proto'
 import { forwardRef } from 'react'
 
+// Radix SelectItem does not accept an empty string value, so use a sentinel for the unset option.
 const UNSET_VALUE = '\0'
 
-type EnumSelectProps = {
+type SelectEnumProps = {
   inlineEnumDef: InlineEnumDef
   value: string
   onValueChange: (value: string) => void
@@ -15,7 +16,7 @@ type EnumSelectProps = {
   placeholder?: string
 }
 
-export const EnumSelect = forwardRef<HTMLButtonElement, EnumSelectProps>(
+export const SelectEnum = forwardRef<HTMLButtonElement, SelectEnumProps>(
   (
     {
       inlineEnumDef,
@@ -52,4 +53,4 @@ export const EnumSelect = forwardRef<HTMLButtonElement, EnumSelectProps>(
   )
 )
 
-EnumSelect.displayName = 'EnumSelect'
+SelectEnum.displayName = 'SelectEnum'

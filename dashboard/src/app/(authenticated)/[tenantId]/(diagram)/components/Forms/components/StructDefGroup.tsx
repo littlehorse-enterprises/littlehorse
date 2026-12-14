@@ -4,7 +4,6 @@ import { TypeBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import {
-  InlineEnumDef,
   InlineStructDef,
   StructDefId,
   StructField,
@@ -27,7 +26,7 @@ import { routes } from '@/app/routes'
 import { OverflowText } from '@/app/(authenticated)/[tenantId]/components/OverflowText'
 import { VariableTypeToFieldComponent } from './VariableTypeToFieldComponent'
 import { ContainerTypeDef, ContainerVariableField } from './ContainerVariableField'
-import { EnumVariableField } from './EnumVariableField'
+import { EnumTypeDef, EnumVariableField } from './EnumVariableField'
 
 const StructDefParentContext = createContext<{
   parentDisabled: boolean
@@ -207,7 +206,7 @@ const StructContainerField: FC<{
 const StructEnumField: FC<{
   fieldName: string
   description?: string
-  inlineEnumDef: InlineEnumDef
+  typeDef: EnumTypeDef
   structPath: string[]
   structDefId?: StructDefId
   required: boolean
@@ -218,7 +217,7 @@ const StructEnumField: FC<{
 }> = ({
   fieldName,
   description,
-  inlineEnumDef,
+  typeDef,
   structPath,
   structDefId,
   required,
@@ -244,7 +243,7 @@ const StructEnumField: FC<{
     <EnumVariableField
       name={fieldName}
       fieldId={fieldId}
-      inlineEnumDef={inlineEnumDef}
+      typeDef={typeDef}
       required={required}
       description={description}
       masked={masked}
@@ -452,7 +451,7 @@ export const StructDefGroup: FC<StructDefGroupProps> = ({
                   key={name}
                   fieldName={name}
                   description={description}
-                  inlineEnumDef={definedType.inlineEnumDef}
+                  typeDef={fieldType as EnumTypeDef}
                   structPath={currentStructPath}
                   structDefId={structDefId}
                   required={fieldRequired}

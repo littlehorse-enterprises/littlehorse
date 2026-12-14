@@ -1,18 +1,22 @@
-import { getPrimitiveFormDefaultValue, getTypedVariableValue } from '@/app/utils'
+import { getPrimitiveFormDefaultValue, getTypedVariableValueFromTypeDef } from '@/app/utils'
 import { Field, FieldError } from '@/components/ui/field'
 import { cn } from '@/components/utils'
-import { InlineEnumDef, VariableValue, WfRunVariableAccessLevel } from 'littlehorse-client/proto'
+import { TypeDefinition, VariableValue, WfRunVariableAccessLevel } from 'littlehorse-client/proto'
 import { CircleAlert } from 'lucide-react'
 import { FC, useEffect, useMemo } from 'react'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
-import { EnumSelect } from './EnumSelect'
+import { SelectEnum } from './SelectEnum'
 import { TypeDefinitionBadge } from './TypeDefinitionBadge'
 import VariableFieldHeader from './VariableFieldHeader'
+
+export type EnumTypeDef = TypeDefinition & {
+  definedType: Extract<TypeDefinition['definedType'], { oneofKind: 'inlineEnumDef' }>
+}
 
 type EnumVariableFieldProps = {
   name: string
   fieldId?: string
-  inlineEnumDef: InlineEnumDef
+  typeDef: EnumTypeDef
   required?: boolean
   accessLevel?: WfRunVariableAccessLevel
   description?: string
@@ -26,7 +30,7 @@ type EnumVariableFieldProps = {
 export const EnumVariableField: FC<EnumVariableFieldProps> = ({
   name,
   fieldId = name,
-  inlineEnumDef,
+  typeDef,
   required = false,
   accessLevel,
   description,
@@ -60,15 +64,19 @@ export const EnumVariableField: FC<EnumVariableFieldProps> = ({
       return
     }
 
-    onTypedValueChange(getTypedVariableValue('enum', String(value)))
-  }, [disabled, fieldId, getFieldState, includeDefaultValue, onTypedValueChange, value])
+    try {
+      onTypedValueChange(getTypedVariableValueFromTypeDef(typeDef, String(value)))
+    } catch {
+      onTypedValueChange(undefined)
+    }
+  }, [disabled, fieldId, getFieldState, includeDefaultValue, onTypedValueChange, typeDef, value])
 
   return (
     <Field>
       <VariableFieldHeader
         name={name}
         description={description}
-        typeBadge={<TypeDefinitionBadge typeDef={{ oneofKind: 'inlineEnumDef', inlineEnumDef }} />}
+        typeBadge={<TypeDefinitionBadge typeDef={typeDef} />}
         accessLevel={accessLevel}
         required={required}
         masked={masked}
@@ -77,16 +85,28 @@ export const EnumVariableField: FC<EnumVariableFieldProps> = ({
       <Controller
         name={fieldId}
         control={control}
-        rules={{ required: !disabled && required ? `${name} is required` : false }}
+        rules={{
+          required: !disabled && required ? `${name} is required` : false,
+          validate: input => {
+            if (disabled || !input) return true
+            try {
+              getTypedVariableValueFromTypeDef(typeDef, String(input))
+            } catch (error) {
+              return error instanceof Error ? error.message : 'Invalid enum value'
+            }
+            return true
+          },
+        }}
         render={({ field }) => (
-          <EnumSelect
+          <SelectEnum
             id={fieldId}
             ref={field.ref}
-            inlineEnumDef={inlineEnumDef}
+            inlineEnumDef={typeDef.definedType.inlineEnumDef}
             value={field.value ?? ''}
             onValueChange={field.onChange}
             disabled={disabled}
             allowClear={!required}
+            placeholder={defaultFormValue !== undefined ? 'Use default' : undefined}
             className={cn(fieldError && 'border-destructive', 'w-fit')}
           />
         )}
