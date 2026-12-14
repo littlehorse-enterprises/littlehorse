@@ -5,6 +5,7 @@ import io.grpc.Status;
 import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.LHStore;
 import io.littlehorse.common.exceptions.LHApiException;
+import io.littlehorse.common.exceptions.validation.InvalidVariableDefException;
 import io.littlehorse.common.model.getable.global.wfspec.WfSpecModel;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadSpecModel;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadVarDefModel;
@@ -263,6 +264,14 @@ public class SearchWfRunRequestModel
                                 .formatted(variableMatch.getVarName(), wfSpecName));
             }
 
+            try {
+                var.getVarDef().resolveValue(variableMatch.getValue(), ctx.metadataManager());
+            } catch (InvalidVariableDefException e) {
+                throw new LHApiException(
+                        Status.INVALID_ARGUMENT,
+                        "Invalid filter value for variable %s: %s"
+                                .formatted(variableMatch.getVarName(), e.getMessage()));
+            }
             // TODO: Validation for the variable type.
             out.add(new ScanFilterModel(variableMatch));
         }

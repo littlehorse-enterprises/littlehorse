@@ -4,6 +4,7 @@ import com.google.protobuf.Message;
 import io.littlehorse.common.LHConstants;
 import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.exceptions.validation.InvalidThreadSpecException;
+import io.littlehorse.common.exceptions.validation.InvalidVariableDefException;
 import io.littlehorse.common.exceptions.validation.InvalidWfSpecException;
 import io.littlehorse.common.model.AbstractGetable;
 import io.littlehorse.common.model.MetadataGetable;
@@ -354,10 +355,13 @@ public class WfSpecModel extends MetadataGetable<WfSpec> {
                     }
                 }
                 try {
-                    vd.getTypeDef().validateAndPin(ctx.metadataManager());
+                    vd.validateAndPin(ctx.metadataManager());
                 } catch (StructDefValidationException e) {
                     throw new InvalidWfSpecException("Var name %s defined in thread %s has invalid type: %s"
                             .formatted(varName, tspec.getName(), e.getMessage()));
+                } catch (InvalidVariableDefException e) {
+                    throw new InvalidWfSpecException(
+                            "Invalid default in thread %s: %s".formatted(tspec.getName(), e.getMessage()));
                 }
                 varToThreadSpec.put(varName, tspec.getName());
             }

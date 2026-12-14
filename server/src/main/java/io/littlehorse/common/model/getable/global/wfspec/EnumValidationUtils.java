@@ -10,7 +10,7 @@ import io.littlehorse.server.streams.storeinternals.ReadOnlyMetadataManager;
 import java.util.Optional;
 
 /**
- * Validates and resolves Enum literals during workflow specification validation.
+ * Resolves Enum literals during workflow specification validation.
  */
 public class EnumValidationUtils {
 

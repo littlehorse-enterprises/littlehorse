@@ -8,8 +8,10 @@ import io.littlehorse.common.exceptions.validation.InvalidVariableDefException;
 import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.core.taskrun.VarNameAndValModel;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
+import io.littlehorse.common.model.getable.global.structdef.StructDefValidationException;
 import io.littlehorse.common.model.getable.global.wfspec.IngressTypeUtils;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
+import io.littlehorse.sdk.common.proto.TypeDefinition.DefinedTypeCase;
 import io.littlehorse.sdk.common.proto.VariableDef;
 import io.littlehorse.server.streams.storeinternals.ReadOnlyMetadataManager;
 import io.littlehorse.server.streams.topology.core.ExecutionContext;
@@ -80,6 +82,22 @@ public class VariableDefModel extends LHSerializable<VariableDef> {
 
     public boolean isMaskedValue() {
         return typeDef.isMasked();
+    }
+
+    public void validateAndPin(ReadOnlyMetadataManager metadataManager)
+            throws StructDefValidationException, InvalidVariableDefException {
+        typeDef.validateAndPin(metadataManager);
+        if (defaultValue != null) {
+            resolveValue(defaultValue, metadataManager);
+        }
+    }
+
+    public void resolveValue(VariableValueModel value, ReadOnlyMetadataManager metadataManager)
+            throws InvalidVariableDefException {
+        // Validate Enums to hydrate their backing values.
+        if (typeDef.getDefinedTypeCase() == DefinedTypeCase.INLINE_ENUM_DEF) {
+            validateValue(value, metadataManager);
+        }
     }
 
     public void validateValue(VariableValueModel value, ReadOnlyMetadataManager metadataManager)
