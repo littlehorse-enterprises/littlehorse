@@ -527,6 +527,17 @@ describe('ExecuteWorkflowRun variables payload', () => {
       expect(variables['optional-dir']).toBeUndefined()
     })
 
+    it('blocks submit when an enum field holds an invalid member value', async () => {
+      const { submit } = setup([
+        enumVariable('direction', true, { value: { oneofKind: 'enum', enum: { name: 'WEST' } } }),
+      ])
+
+      submit()
+
+      expect(await screen.findByText('Invalid enum member: WEST')).toBeInTheDocument()
+      expect(runWfSpec).not.toHaveBeenCalled()
+    })
+
     it('allows clearing a selected optional enum via the dropdown and omits it from the submitted payload', async () => {
       const { fill, submit, sentVariables } = setup([
         primitive('required-str', VariableType.STR, true),
@@ -536,6 +547,22 @@ describe('ExecuteWorkflowRun variables payload', () => {
       fill('required-str', 'req')
       await selectDropdownOption('optional-dir', 'EAST')
       await selectDropdownOption('optional-dir', 'Select a value')
+      submit()
+
+      const variables = await sentVariables()
+      expect(variables['required-str'].value).toEqual({ oneofKind: 'str', str: 'req' })
+      expect(variables['optional-dir']).toBeUndefined()
+    })
+
+    it('labels the clear option as "Use default" for an optional enum with a default', async () => {
+      const { fill, submit, sentVariables } = setup([
+        primitive('required-str', VariableType.STR, true),
+        enumVariable('optional-dir', false, { value: { oneofKind: 'enum', enum: { name: 'SOUTH' } } }),
+      ])
+
+      fill('required-str', 'req')
+      await selectDropdownOption('optional-dir', 'EAST')
+      await selectDropdownOption('optional-dir', 'Use default')
       submit()
 
       const variables = await sentVariables()
