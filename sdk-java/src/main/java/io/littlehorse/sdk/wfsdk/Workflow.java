@@ -32,16 +32,19 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.tuple.Pair;
 
 /** The Workflow class represents a `WfSpec` object in the API. */
 @Slf4j
 public abstract class Workflow {
 
+    protected record PendingThread(String name, ThreadFunc func) {
+        public PendingThread {}
+    }
+
     protected ThreadFunc entrypointThread;
     protected String name;
     protected PutWfSpecRequest.Builder spec;
-    protected Queue<Pair<String, ThreadFunc>> threadFuncs;
+    protected Queue<PendingThread> threadFuncs;
     protected Integer defaultTaskTimeout;
     protected WorkflowRetentionPolicy wfRetentionPolicy;
     protected ThreadRetentionPolicy defaultThreadRetentionPolicy;
