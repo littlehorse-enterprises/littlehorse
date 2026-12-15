@@ -18,7 +18,7 @@ export const Versions: FC<{ id?: UserTaskDefId }> = ({ id }) => {
 
   return (
     <VersionSelector
-      path={`/wfSpec/${props[0]}`}
+      path={`/wfSpec/${props![0]}`}
       currentVersion={`${version}`}
       versions={versions}
       loadVersions={loadVersions}
