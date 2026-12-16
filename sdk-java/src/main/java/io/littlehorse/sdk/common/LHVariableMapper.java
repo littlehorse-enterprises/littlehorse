@@ -21,11 +21,15 @@ public final class LHVariableMapper {
      *
      * @param var The VariableValue to convert to an integer.
      * @return The integer value represented by the VariableValue.
-     * @throws IllegalArgumentException If the VariableValue does not contain an integer.
+     * @throws IllegalArgumentException If the value is not an integer or is outside the Java int range.
      */
     public static int asInt(VariableValue var) {
         enforceType(var.getValueCase(), Integer.class);
-        return (int) var.getInt();
+        try {
+            return Math.toIntExact(var.getInt());
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("Value out of range for int: " + var.getInt(), ex);
+        }
     }
 
     /**
