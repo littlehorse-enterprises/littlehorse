@@ -941,21 +941,13 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         switch (getValueType()) {
             case JSON_ARR: {
                 List<Object> lhsList = asArr().jsonArrVal;
-                Long longIdx = other.asInt().intVal;
-                if (longIdx == null) {
-                    throw new LHVarSubError(null, "Tried to remove null index");
-                }
-                int idx = longIdx.intValue();
+                int idx = LHUtil.checkedInt(other.asInt().intVal);
                 lhsList.remove(idx);
                 return new VariableValueModel(lhsList);
             }
             case ARRAY: {
                 ArrayModel arr = this.array;
-                Long longIdx = other.asInt().intVal;
-                if (longIdx == null) {
-                    throw new LHVarSubError(null, "Tried to remove null index");
-                }
-                int idx = longIdx.intValue();
+                int idx = LHUtil.checkedInt(other.asInt().intVal);
                 try {
                     ArrayList<VariableValueModel> newItems = new ArrayList<>();
                     if (arr.getItems() != null) {

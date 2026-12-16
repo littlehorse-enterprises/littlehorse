@@ -17,6 +17,7 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.Storeable;
+import io.littlehorse.common.exceptions.LHVarSubError;
 import io.littlehorse.sdk.common.proto.Comparator;
 import io.littlehorse.sdk.common.proto.MetricsWindowLength;
 import java.nio.charset.StandardCharsets;
@@ -78,6 +79,17 @@ public class LHUtil {
 
     public static String generateGuid() {
         return UUID.randomUUID().toString().replaceAll("-", "");
+    }
+
+    public static int checkedInt(Long value) throws LHVarSubError {
+        if (value == null) {
+            throw new LHVarSubError(null, "Cannot convert null to int");
+        }
+        try {
+            return Math.toIntExact(value);
+        } catch (ArithmeticException ex) {
+            throw new LHVarSubError(ex, "Integer out of range: " + value);
+        }
     }
 
     /**
