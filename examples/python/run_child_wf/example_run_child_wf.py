@@ -20,14 +20,14 @@ def get_config() -> LHConfig:
 
 def get_child() -> Workflow:
     def my_entrypoint(wf: WorkflowThread) -> None:
-        child_input_name = wf.declare_str("child-input-name")
+        child_input_name = wf.declare_str("child-input-name").required()
         wf.execute("greet", child_input_name)
 
     return Workflow("some-other-wfspec", my_entrypoint)
 
 def get_parent() -> Workflow:
     def my_entrypoint(wf: WorkflowThread) -> None:
-        the_name = wf.declare_str("input-name")
+        the_name = wf.declare_str("input-name").required()
         child_output = wf.declare_str("child-output")
 
         child = wf.run_wf("some-other-wfspec", {"child-input-name": the_name})
