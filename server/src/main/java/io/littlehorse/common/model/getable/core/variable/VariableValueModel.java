@@ -941,13 +941,13 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         switch (getValueType()) {
             case JSON_ARR: {
                 List<Object> lhsList = asArr().jsonArrVal;
-                int idx = LHUtil.checkedInt(other.asInt().intVal);
+                int idx = other.asInt32Exact();
                 lhsList.remove(idx);
                 return new VariableValueModel(lhsList);
             }
             case ARRAY: {
                 ArrayModel arr = this.array;
-                int idx = LHUtil.checkedInt(other.asInt().intVal);
+                int idx = other.asInt32Exact();
                 try {
                     ArrayList<VariableValueModel> newItems = new ArrayList<>();
                     if (arr.getItems() != null) {
@@ -1196,6 +1196,18 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             return new VariableValueModel(utcTimestampVal.getSeconds() * 1_000L);
         }
         throw new LHVarSubError(null, "Cant convert " + getTypeDefinition() + " to INT");
+    }
+
+    public int asInt32Exact() throws LHVarSubError {
+        Long value = asInt().intVal;
+        if (value == null) {
+            throw new LHVarSubError(null, "Cannot convert null to int");
+        }
+        try {
+            return Math.toIntExact(value);
+        } catch (ArithmeticException ex) {
+            throw new LHVarSubError(ex, "Integer out of range: " + value);
+        }
     }
 
     public VariableValueModel asDouble() throws LHVarSubError {

@@ -16,7 +16,6 @@ import io.littlehorse.common.model.getable.global.wfspec.node.SubNode;
 import io.littlehorse.common.model.getable.global.wfspec.node.ThreadToWaitForModel;
 import io.littlehorse.common.model.getable.global.wfspec.node.ThreadsToWaitForModel;
 import io.littlehorse.common.model.getable.global.wfspec.variable.VariableAssignmentModel;
-import io.littlehorse.common.util.LHUtil;
 import io.littlehorse.sdk.common.proto.FailureHandlerDef;
 import io.littlehorse.sdk.common.proto.VariableType;
 import io.littlehorse.sdk.common.proto.WaitForThreadsNode;
@@ -114,9 +113,8 @@ public class WaitForThreadsNodeModel extends SubNode<WaitForThreadsNode> {
         switch (type) {
             case THREADS:
                 for (ThreadToWaitForModel ttwf : threads.getThreads()) {
-                    int threadRunNumber = LHUtil.checkedInt(thread.assignVariable(ttwf.getThreadRunNumber())
-                            .asInt()
-                            .getIntVal());
+                    int threadRunNumber =
+                            thread.assignVariable(ttwf.getThreadRunNumber()).asInt32Exact();
                     out.add(new WaitForThreadModel(nodeRun, threadRunNumber, currentCommandTime, context));
                 }
                 break;
