@@ -3,6 +3,11 @@ package io.littlehorse.sdk.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import com.google.gson.ToNumberPolicy;
+import com.google.gson.stream.JsonReader;
 import io.littlehorse.sdk.common.adapter.LHStringAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
@@ -20,6 +25,9 @@ import io.littlehorse.sdk.common.proto.WfRunId;
 import io.littlehorse.sdk.worker.LHStructDef;
 import io.littlehorse.sdk.worker.LHStructField;
 import io.littlehorse.sdk.worker.LHStructIgnore;
+import java.io.StringReader;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -1136,5 +1144,77 @@ public class LHLibUtilTest {
         PersonReorderedUx deserialized = (PersonReorderedUx) LHLibUtil.varValToObj(serialized, PersonReorderedUx.class);
 
         assertThat(deserialized).isEqualTo(new PersonReorderedUx(30, "Alice"));
+    }
+
+    @Test
+    void preciseNumberStrategyOnlyWidensNumbersThatWouldLoseDigits() {
+        Gson gson = new GsonBuilder()
+                .setObjectToNumberStrategy(LHLibUtil.PRECISE_NUMBER_STRATEGY)
+                .create();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> parsed = gson.fromJson(
+                "{\"zero\":0,\"negZero\":-0,\"long\":42,\"longMax\":9223372036854775807,"
+                        + "\"longMin\":-9223372036854775808,\"longMaxPlusOne\":9223372036854775808,"
+                        + "\"longMinMinusOne\":-9223372036854775809,\"double\":0.1,\"trailingZero\":12.50,"
+                        + "\"exponent\":1e2,\"overflow\":1e500,\"underflow\":1e-500,"
+                        + "\"bigInt\":123456789012345678901234567890,"
+                        + "\"bigDecimal\":0.36183198634952540293847561,"
+                        + "\"negBigDecimal\":-0.36183198634952540293847561}",
+                Map.class);
+
+        assertThat(parsed.get("zero")).isEqualTo(0L);
+        assertThat(parsed.get("negZero")).isEqualTo(0L);
+        assertThat(parsed.get("long")).isEqualTo(42L);
+        assertThat(parsed.get("longMax")).isEqualTo(Long.MAX_VALUE);
+        assertThat(parsed.get("longMin")).isEqualTo(Long.MIN_VALUE);
+        assertThat(parsed.get("longMaxPlusOne")).isEqualTo(new BigInteger("9223372036854775808"));
+        assertThat(parsed.get("longMinMinusOne")).isEqualTo(new BigInteger("-9223372036854775809"));
+        assertThat(parsed.get("double")).isEqualTo(0.1);
+        assertThat(parsed.get("trailingZero")).isEqualTo(12.5);
+        assertThat(parsed.get("exponent")).isEqualTo(100.0);
+        assertThat(parsed.get("overflow")).isEqualTo(new BigDecimal("1e500"));
+        assertThat(parsed.get("underflow")).isEqualTo(new BigDecimal("1e-500"));
+        assertThat(parsed.get("bigInt")).isEqualTo(new BigInteger("123456789012345678901234567890"));
+        assertThat(parsed.get("bigDecimal")).isEqualTo(new BigDecimal("0.36183198634952540293847561"));
+        assertThat(parsed.get("negBigDecimal")).isEqualTo(new BigDecimal("-0.36183198634952540293847561"));
+        assertThat(gson.toJson(parsed))
+                .contains("123456789012345678901234567890")
+                .contains("0.36183198634952540293847561");
+    }
+
+    @Test
+    void preciseNumberStrategyThrowsJsonParseExceptionForMalformedNumber() {
+        JsonReader reader = new JsonReader(new StringReader("\"12.3.4\""));
+
+        assertThatThrownBy(() -> LHLibUtil.PRECISE_NUMBER_STRATEGY.readNumber(reader))
+                .isInstanceOf(JsonParseException.class);
+    }
+
+    @Test
+    void objectToNumberStrategyDefaultsToLongOrDoubleAndRespectsPrecedence() {
+        assertThat(LHLibUtil.objectToNumberStrategy(k -> null, k -> null)).isSameAs(ToNumberPolicy.LONG_OR_DOUBLE);
+        assertThat(LHLibUtil.objectToNumberStrategy(k -> null, k -> "false")).isSameAs(ToNumberPolicy.LONG_OR_DOUBLE);
+        assertThat(LHLibUtil.objectToNumberStrategy(k -> null, k -> "true"))
+                .isSameAs(LHLibUtil.PRECISE_NUMBER_STRATEGY);
+        assertThat(LHLibUtil.objectToNumberStrategy(k -> "true", k -> null))
+                .isSameAs(LHLibUtil.PRECISE_NUMBER_STRATEGY);
+        assertThat(LHLibUtil.objectToNumberStrategy(k -> "false", k -> "true")).isSameAs(ToNumberPolicy.LONG_OR_DOUBLE);
+    }
+
+    @Test
+    void defaultLhGsonPreservesExistingLongOrDoubleNumberBehavior() {
+        VariableValue jsonVal = VariableValue.newBuilder()
+                .setJsonObj("{\"long\":42,\"double\":0.1,\"bigInt\":123456789012345678901234567890,"
+                        + "\"bigDecimal\":0.36183198634952540293847561}")
+                .build();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> parsed = (Map<String, Object>) LHLibUtil.varValToObj(jsonVal, Map.class);
+
+        assertThat(parsed.get("long")).isInstanceOf(Long.class).isEqualTo(42L);
+        assertThat(parsed.get("double")).isInstanceOf(Double.class).isEqualTo(0.1);
+        assertThat(parsed.get("bigInt")).isInstanceOf(Double.class);
+        assertThat(parsed.get("bigDecimal")).isInstanceOf(Double.class);
     }
 }

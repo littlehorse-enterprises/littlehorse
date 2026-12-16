@@ -13,6 +13,7 @@ import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSerializer;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.ToNumberPolicy;
+import com.google.gson.ToNumberStrategy;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.GeneratedMessage;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -58,6 +59,8 @@ import java.beans.IntrospectionException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -68,6 +71,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 public class LHLibUtil {
 
@@ -201,8 +205,52 @@ public class LHLibUtil {
         return builder.build().toByteArray();
     }
 
+    /**
+     * EXPERIMENTAL: Opt-in setting, read once at class load from a JVM system property ({@code -D}) first,
+     * then an environment variable of this name. Because {@link #LH_GSON} is static, this setting is not read
+     * from {@code LHConfig} properties files and may be replaced once configurable JSON serializers are exposed
+     * via {@code LHConfig}.
+     *
+     * <p>Defaults to {@code false} ({@link ToNumberPolicy#LONG_OR_DOUBLE}). When {@code true}, JSON numbers read
+     * into {@code Object}-typed fields (such as {@code Map<String, Object>}) become a {@link BigInteger} or
+     * {@link BigDecimal} only when {@code Long} or {@code Double} would lose digits; numbers that fit are still
+     * read as {@code Long} or {@code Double}.
+     */
+    public static final String X_JSON_PRESERVE_NUMBER_PRECISION_KEY = "LHC_X_JSON_PRESERVE_NUMBER_PRECISION";
+
+    static final ToNumberStrategy PRECISE_NUMBER_STRATEGY = in -> {
+        String text = in.nextString();
+        try {
+            if (text.indexOf('.') < 0 && text.indexOf('e') < 0 && text.indexOf('E') < 0) {
+                try {
+                    return Long.parseLong(text);
+                } catch (NumberFormatException ignored) {
+                    return new BigInteger(text);
+                }
+            }
+            BigDecimal value = new BigDecimal(text);
+            double asDouble = value.doubleValue();
+            boolean fitsInDouble =
+                    Double.isFinite(asDouble) && new BigDecimal(Double.toString(asDouble)).compareTo(value) == 0;
+            return fitsInDouble ? (Number) asDouble : value;
+        } catch (NumberFormatException exn) {
+            throw new JsonParseException("Cannot parse " + text + "; at path " + in.getPreviousPath(), exn);
+        }
+    };
+
+    private static ToNumberStrategy objectToNumberStrategy() {
+        return objectToNumberStrategy(System::getProperty, System::getenv);
+    }
+
+    static ToNumberStrategy objectToNumberStrategy(
+            Function<String, String> systemPropertyLookup, Function<String, String> envLookup) {
+        String setting = systemPropertyLookup.apply(X_JSON_PRESERVE_NUMBER_PRECISION_KEY);
+        if (setting == null) setting = envLookup.apply(X_JSON_PRESERVE_NUMBER_PRECISION_KEY);
+        return Boolean.parseBoolean(setting) ? PRECISE_NUMBER_STRATEGY : ToNumberPolicy.LONG_OR_DOUBLE;
+    }
+
     public static final Gson LH_GSON = new GsonBuilder()
-            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+            .setObjectToNumberStrategy(objectToNumberStrategy())
             .registerTypeAdapter(Date.class, new JsonSerializer<Date>() {
                 @Override
                 public JsonElement serialize(Date value, Type type, JsonSerializationContext context) {
