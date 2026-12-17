@@ -94,6 +94,21 @@ describe('getConditionTaskRunIds', () => {
       }),
     ],
     [
+      'enumName',
+      VariableAssignment.create({
+        source: {
+          oneofKind: 'expression',
+          expression: {
+            lhs: VariableAssignment.create({
+              source: { oneofKind: 'enumName', enumName: { operand: reference('left') } },
+            }),
+            operation: { oneofKind: 'comparator', comparator: 0 },
+            rhs: reference('right'),
+          },
+        },
+      }),
+    ],
+    [
       'format string',
       VariableAssignment.create({
         source: {

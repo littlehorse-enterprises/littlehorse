@@ -1,6 +1,6 @@
-import { formatTypeDefinition } from '@/app/utils'
+import { formatTypeDefinition, resolveEnumMembers } from '@/app/utils'
 import { routes } from '@/app/routes'
-import { TypeBadge } from '@/components/ui/badge'
+import { IdentifierBadge, TypeBadge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -57,6 +57,44 @@ export const TypeDisplay: FC<Props> = ({ definedType }) => {
           </DialogContent>
         </Dialog>
       )
+    case 'inlineEnumDef': {
+      const members = resolveEnumMembers(definedType.inlineEnumDef)
+      return (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              aria-label="Inspect Enum members"
+              className="inline-flex cursor-pointer items-center justify-center rounded align-middle leading-none transition-colors hover:bg-yellow-200 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            >
+              <TypeBadge>
+                <span className="inline-flex items-center gap-1">
+                  {formatTypeDefinition(definedType)}
+                  <Maximize2 aria-hidden="true" className="h-3 w-3" />
+                </span>
+              </TypeBadge>
+            </button>
+          </DialogTrigger>
+          <DialogContent className="grid max-h-[85vh] max-w-md grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+            <DialogHeader>
+              <DialogTitle>Enum members</DialogTitle>
+              <DialogDescription>Allowed values and backing integers for this Enum.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2 overflow-y-auto pr-2">
+              {members.map(member => (
+                <div
+                  key={member.name}
+                  className="flex items-center justify-between border-b pb-2 last:border-b-0 last:pb-0"
+                >
+                  <IdentifierBadge name={member.name} />
+                  <span className="font-mono text-xs text-muted-foreground">{member.backingValue}</span>
+                </div>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )
+    }
     case 'primitiveType':
       return <TypeBadge>{formatTypeDefinition(definedType)}</TypeBadge>
     case 'structDefId':

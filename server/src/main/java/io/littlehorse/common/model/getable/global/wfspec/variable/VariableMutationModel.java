@@ -6,14 +6,17 @@ import io.littlehorse.common.exceptions.LHVarSubError;
 import io.littlehorse.common.exceptions.validation.InvalidEdgeException;
 import io.littlehorse.common.exceptions.validation.InvalidExpressionException;
 import io.littlehorse.common.exceptions.validation.InvalidMutationException;
+import io.littlehorse.common.exceptions.validation.TypeValidationException;
 import io.littlehorse.common.model.getable.core.variable.VariableModel;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
 import io.littlehorse.common.model.getable.core.wfrun.ThreadRunModel;
+import io.littlehorse.common.model.getable.global.wfspec.EnumValidationUtils;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.common.model.getable.global.wfspec.node.NodeModel;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadSpecModel;
 import io.littlehorse.common.util.TypeCastingUtils;
 import io.littlehorse.sdk.common.proto.LHPath;
+import io.littlehorse.sdk.common.proto.TypeDefinition;
 import io.littlehorse.sdk.common.proto.VariableMutation;
 import io.littlehorse.sdk.common.proto.VariableMutation.RhsValueCase;
 import io.littlehorse.sdk.common.proto.VariableMutationType;
@@ -260,6 +263,20 @@ public class VariableMutationModel extends LHSerializable<VariableMutation> {
                 return;
             }
 
+            TypeDefinitionModel expectedLiteralType = getExpectedEnumLiteralType(lhsType);
+            if (expectedLiteralType != null) {
+                try {
+                    Optional<TypeDefinitionModel> resolvedType = EnumValidationUtils.validateAndResolveEnumLiteral(
+                            expectedLiteralType, rhsRhsAssignment, manager);
+                    if (resolvedType.isPresent()) {
+                        rhsType = resolvedType;
+                    }
+                } catch (TypeValidationException exn) {
+                    throw new InvalidMutationException(
+                            "Mutation of variable " + lhsName + " invalid: " + exn.getMessage());
+                }
+            }
+
             if (operation == VariableMutationType.ASSIGN) {
                 if (rhsValueType == RhsValueCase.RHS_ASSIGNMENT
                         && rhsRhsAssignment.getRhsSourceType()
@@ -308,5 +325,19 @@ public class VariableMutationModel extends LHSerializable<VariableMutation> {
         } catch (InvalidExpressionException exn) {
             throw new InvalidMutationException("Mutation of variable " + lhsName + " invalid: " + exn.getMessage());
         }
+    }
+
+    private TypeDefinitionModel getExpectedEnumLiteralType(TypeDefinitionModel lhsType) {
+        if (rhsValueType != RhsValueCase.RHS_ASSIGNMENT) {
+            return null;
+        }
+        if (operation == VariableMutationType.ASSIGN) {
+            return lhsType;
+        }
+        if ((operation == VariableMutationType.EXTEND || operation == VariableMutationType.REMOVE_IF_PRESENT)
+                && lhsType.getDefinedTypeCase() == TypeDefinition.DefinedTypeCase.INLINE_ARRAY_DEF) {
+            return lhsType.getInlineArrayDef().getArrayType();
+        }
+        return null;
     }
 }

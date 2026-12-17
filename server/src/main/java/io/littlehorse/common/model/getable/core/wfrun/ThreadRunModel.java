@@ -935,6 +935,9 @@ public class ThreadRunModel extends LHSerializable<ThreadRun> {
             case SIZE_OF:
                 val = assignVariable(assn.getSizeOf().getOperand(), txnCache).sizeOf();
                 break;
+            case ENUM_NAME:
+                val = assignVariable(assn.getEnumName().getOperand(), txnCache).enumName();
+                break;
             case STRUCT_BUILDER:
                 val = buildStructValue(assn, txnCache);
                 break;

@@ -3,9 +3,12 @@ package io.littlehorse.common.model.getable.global.wfspec.variable.expression;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.littlehorse.common.exceptions.validation.InvalidExpressionException;
+import io.littlehorse.common.model.getable.global.structdef.EnumMemberDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineArrayDefModel;
+import io.littlehorse.common.model.getable.global.structdef.InlineEnumDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.sdk.common.proto.VariableType;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +69,24 @@ public class LHTypeStrategyAssignTest {
 
         assertThrows(InvalidExpressionException.class, () -> arrayOfInt.add(null, new IntReturnTypeStrategy()));
         assertThrows(InvalidExpressionException.class, () -> arrayOfInt.subtract(null, new IntReturnTypeStrategy()));
+    }
+
+    @Test
+    void enumRejectsArithmeticAndCollectionOperationsAsValidationError() {
+        EnumMemberDefModel low = new EnumMemberDefModel("LOW", 0);
+        InlineEnumDefModel enumDef = new InlineEnumDefModel(List.of(low));
+        EnumReturnTypeStrategy enumStrategy = new EnumReturnTypeStrategy(enumDef);
+        IntReturnTypeStrategy intStrategy = new IntReturnTypeStrategy();
+        StrReturnTypeStrategy strStrategy = new StrReturnTypeStrategy();
+
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.add(null, intStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.subtract(null, intStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.multiply(null, intStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.divide(null, intStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.pow(null, intStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.removeIfPresent(null, enumStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.removeKey(null, strStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.removeIndex(null, intStrategy));
+        assertThrows(InvalidExpressionException.class, () -> enumStrategy.extend(null, enumStrategy));
     }
 }

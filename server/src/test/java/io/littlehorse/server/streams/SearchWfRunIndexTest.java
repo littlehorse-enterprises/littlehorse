@@ -1,19 +1,28 @@
 package io.littlehorse.server.streams;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.grpc.Context;
 import io.grpc.InsecureChannelCredentials;
+import io.grpc.Status;
 import io.littlehorse.TestUtil;
 import io.littlehorse.common.LHServerConfig;
+import io.littlehorse.common.exceptions.LHApiException;
+import io.littlehorse.common.exceptions.validation.InvalidWfSpecException;
+import io.littlehorse.common.model.getable.core.variable.EnumModel;
 import io.littlehorse.common.model.getable.core.variable.VariableModel;
 import io.littlehorse.common.model.getable.core.variable.VariableValueModel;
+import io.littlehorse.common.model.getable.global.structdef.EnumMemberDefModel;
+import io.littlehorse.common.model.getable.global.structdef.InlineEnumDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.common.model.getable.global.wfspec.WfSpecModel;
+import io.littlehorse.common.model.getable.global.wfspec.node.Comparer;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadVarDefModel;
+import io.littlehorse.common.model.getable.global.wfspec.variable.VariableDefModel;
 import io.littlehorse.common.model.getable.objectId.PrincipalIdModel;
 import io.littlehorse.common.model.getable.objectId.TenantIdModel;
 import io.littlehorse.common.model.getable.objectId.WfRunIdModel;
@@ -22,12 +31,14 @@ import io.littlehorse.common.proto.GetableClassEnum;
 import io.littlehorse.common.proto.InternalScanResponse;
 import io.littlehorse.common.proto.StoreableType;
 import io.littlehorse.common.util.LHUtil;
+import io.littlehorse.sdk.common.proto.Enum;
 import io.littlehorse.sdk.common.proto.LHStatus;
 import io.littlehorse.sdk.common.proto.SearchWfRunRequest;
 import io.littlehorse.sdk.common.proto.VariableMatch;
 import io.littlehorse.sdk.common.proto.VariableType;
 import io.littlehorse.sdk.common.proto.VariableValue;
 import io.littlehorse.sdk.common.proto.WfRunId;
+import io.littlehorse.sdk.common.proto.WfRunVariableAccessLevel;
 import io.littlehorse.sdk.common.proto.WfSpec;
 import io.littlehorse.sdk.wfsdk.Workflow;
 import io.littlehorse.server.TestRequestExecutionContext;
@@ -41,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.kafka.common.TopicPartition;
@@ -278,6 +290,144 @@ class SearchWfRunIndexTest {
                     elapsed[18] / 1_000_000.0,
                     reads.get());
         }
+    }
+
+    @Test
+    void shouldCompareAndFindRegisteredEnumDefault() throws Exception {
+        VariableDefModel priority = addSearchablePriorityVariable();
+        EnumModel critical = new EnumModel("CRITICAL", null);
+        priority.setDefaultValue(new VariableValueModel(critical));
+        spec.validateAndMaybeBumpVersion(Optional.empty(), ctx);
+        metadata.put(new StoredGetable<>(spec));
+
+        VariableValue serialized = priority.toProto().getDefaultValue();
+        VariableValueModel defaultValue = VariableValueModel.fromProto(serialized, ctx);
+        EnumModel low = new EnumModel("LOW", 1);
+        VariableValueModel lowValue = new VariableValueModel(low);
+        assertThat(defaultValue.getEnumValue().getBackingValue()).isEqualTo(11);
+        assertThat(Comparer.compare(defaultValue, lowValue)).isPositive();
+
+        putRun("default-run", "key", LHStatus.RUNNING);
+        WfRunIdModel runId = new WfRunIdModel("default-run");
+        VariableModel variable = new VariableModel("priority", defaultValue, runId, 0, spec, false);
+        core.put(new StoredGetable<>(variable));
+        VariableValueModel filterValue = new VariableValueModel(critical);
+        VariableMatch filter = VariableMatch.newBuilder()
+                .setVarName("priority")
+                .setValue(filterValue.toProto())
+                .build();
+        SearchWfRunRequest.Builder request =
+                SearchWfRunRequest.newBuilder().setWfSpecName("indexed-search").addVariableFilters(filter);
+        assertThat(searchAll(request)).containsExactly(id("default-run"));
+    }
+
+    @Test
+    void shouldReplaceClientBackingValueOnEnumDefault() throws Exception {
+        VariableDefModel priority = addSearchablePriorityVariable();
+        EnumModel critical = new EnumModel("CRITICAL", 999);
+        priority.setDefaultValue(new VariableValueModel(critical));
+
+        spec.validateAndMaybeBumpVersion(Optional.empty(), ctx);
+
+        assertThat(priority.getDefaultValue().getEnumValue().getBackingValue()).isEqualTo(11);
+    }
+
+    @Test
+    void shouldRejectUnknownEnumDefault() {
+        VariableDefModel priority = addSearchablePriorityVariable();
+        EnumModel unknown = new EnumModel("UNKNOWN", 11);
+        priority.setDefaultValue(new VariableValueModel(unknown));
+
+        assertThatThrownBy(() -> spec.validateAndMaybeBumpVersion(Optional.empty(), ctx))
+                .isInstanceOf(InvalidWfSpecException.class)
+                .hasMessageContaining("priority");
+    }
+
+    @Test
+    void shouldReturnNoMatchesForEnumFilterOnStringVariable() throws Exception {
+        putRun("string-run", "CRITICAL", LHStatus.RUNNING);
+        Enum critical = Enum.newBuilder().setName("CRITICAL").build();
+        VariableMatch filter = VariableMatch.newBuilder()
+                .setVarName("key")
+                .setValue(VariableValue.newBuilder().setEnum(critical))
+                .build();
+        SearchWfRunRequest.Builder request =
+                SearchWfRunRequest.newBuilder().setWfSpecName("indexed-search").addVariableFilters(filter);
+
+        assertThat(searchAll(request)).isEmpty();
+    }
+
+    @Test
+    void shouldResolveNameOnlyEnumFilterAndMatchExactStoredValue() throws Exception {
+        addSearchablePriorityVariable();
+
+        putRun("critical-hydrated", "a", LHStatus.RUNNING);
+        putRun("critical-unhydrated", "b", LHStatus.RUNNING);
+        putRun("low-run", "c", LHStatus.RUNNING);
+
+        putPriorityVariable("critical-hydrated", "CRITICAL", 11);
+        putPriorityVariable("critical-unhydrated", "CRITICAL", null);
+        putPriorityVariable("low-run", "LOW", 1);
+
+        Enum criticalEnum = Enum.newBuilder().setName("CRITICAL").build();
+        VariableValue filterValue =
+                VariableValue.newBuilder().setEnum(criticalEnum).build();
+        VariableMatch filterMatch = VariableMatch.newBuilder()
+                .setVarName("priority")
+                .setValue(filterValue)
+                .build();
+        SearchWfRunRequest.Builder enumRequest =
+                SearchWfRunRequest.newBuilder().setWfSpecName("indexed-search").addVariableFilters(filterMatch);
+
+        assertThat(searchAll(enumRequest)).containsExactly(id("critical-hydrated"));
+    }
+
+    @Test
+    void shouldRejectUnknownEnumMemberInVariableFilter() {
+        addSearchablePriorityVariable();
+
+        Enum unknownEnum = Enum.newBuilder().setName("UNKNOWN").build();
+        VariableValue invalidFilter =
+                VariableValue.newBuilder().setEnum(unknownEnum).build();
+        VariableMatch filterMatch = VariableMatch.newBuilder()
+                .setVarName("priority")
+                .setValue(invalidFilter)
+                .build();
+        SearchWfRunRequest enumRequest = SearchWfRunRequest.newBuilder()
+                .setWfSpecName("indexed-search")
+                .addVariableFilters(filterMatch)
+                .build();
+
+        assertThatThrownBy(() -> plan(enumRequest))
+                .isInstanceOf(LHApiException.class)
+                .extracting(ex -> ((LHApiException) ex).getStatus().getCode())
+                .isEqualTo(Status.Code.INVALID_ARGUMENT);
+    }
+
+    private VariableDefModel addSearchablePriorityVariable() {
+        EnumMemberDefModel low = new EnumMemberDefModel("LOW", 1);
+        EnumMemberDefModel critical = new EnumMemberDefModel("CRITICAL", 11);
+        InlineEnumDefModel priorityEnum = new InlineEnumDefModel(List.of(low, critical));
+        TypeDefinitionModel priorityType = new TypeDefinitionModel(priorityEnum);
+        VariableDefModel priorityVarDef = new VariableDefModel();
+        priorityVarDef.setName("priority");
+        priorityVarDef.setTypeDef(priorityType);
+        ThreadVarDefModel priorityThreadVar =
+                new ThreadVarDefModel(priorityVarDef, true, false, WfRunVariableAccessLevel.PUBLIC_VAR);
+        spec.getThreadSpecs()
+                .get(spec.getEntrypointThreadName())
+                .getVariableDefs()
+                .add(priorityThreadVar);
+        metadata.put(new StoredGetable<>(spec));
+        return priorityVarDef;
+    }
+
+    private void putPriorityVariable(String runId, String memberName, Integer backingValue) {
+        EnumModel enumModel = new EnumModel(memberName, backingValue);
+        VariableValueModel value = new VariableValueModel(enumModel);
+        WfRunIdModel wfRunId = new WfRunIdModel(runId);
+        VariableModel variable = new VariableModel("priority", value, wfRunId, 0, spec, false);
+        core.put(new StoredGetable<>(variable));
     }
 
     private WfSpecModel putSpec(int revision, boolean searchable) {

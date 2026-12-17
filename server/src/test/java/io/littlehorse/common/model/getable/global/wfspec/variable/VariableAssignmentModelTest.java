@@ -4,7 +4,9 @@ import static org.mockito.Mockito.mock;
 
 import io.littlehorse.common.exceptions.LHValidationException;
 import io.littlehorse.common.exceptions.validation.InvalidExpressionException;
+import io.littlehorse.common.model.getable.global.structdef.EnumMemberDefModel;
 import io.littlehorse.common.model.getable.global.structdef.InlineArrayDefModel;
+import io.littlehorse.common.model.getable.global.structdef.InlineEnumDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.TypeDefinitionModel;
 import io.littlehorse.common.model.getable.global.wfspec.WfSpecModel;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadSpecModel;
@@ -27,6 +29,31 @@ import org.junit.jupiter.api.Test;
 public class VariableAssignmentModelTest {
 
     private ExecutionContext ctx = mock(ExecutionContext.class);
+
+    private static VariableAssignment buildEnumNameAssignment(VariableAssignment operand) {
+        VariableAssignment.EnumName enumName =
+                VariableAssignment.EnumName.newBuilder().setOperand(operand).build();
+        return VariableAssignment.newBuilder().setEnumName(enumName).build();
+    }
+
+    private static ThreadSpecModel buildThreadSpecWithVar(String name, TypeDefinitionModel typeDef) {
+        VariableDefModel varDef = new VariableDefModel();
+        varDef.setName(name);
+        varDef.setTypeDef(typeDef);
+
+        ThreadVarDefModel threadVar = new ThreadVarDefModel();
+        threadVar.setAccessLevel(WfRunVariableAccessLevel.PRIVATE_VAR);
+        threadVar.setVarDef(varDef);
+
+        ThreadSpecModel threadSpec = new ThreadSpecModel();
+        threadSpec.setName("entrypoint");
+        threadSpec.setVariableDefs(List.of(threadVar));
+
+        WfSpecModel wfSpec = new WfSpecModel();
+        wfSpec.setThreadSpecs(Map.of("entrypoint", threadSpec));
+        threadSpec.setWfSpec(wfSpec);
+        return threadSpec;
+    }
 
     @Test
     void ifJsonPathNullDontReturnEmptyType() throws LHValidationException {
@@ -269,5 +296,65 @@ public class VariableAssignmentModelTest {
         VariableAssignmentModel model = VariableAssignmentModel.fromProto(proto, ctx);
         Collection<String> names = model.getRequiredVariableNames();
         Assertions.assertThat(names).contains("myKey", "myValue");
+    }
+
+    @Test
+    void enumNameProtoRoundTrip() {
+        VariableAssignment operand =
+                VariableAssignment.newBuilder().setVariableName("priority").build();
+        VariableAssignment proto = buildEnumNameAssignment(operand);
+
+        VariableAssignmentModel model = VariableAssignmentModel.fromProto(proto, ctx);
+        Assertions.assertThat(model.toProto().build()).isEqualTo(proto);
+    }
+
+    @Test
+    void shouldResolveEnumNameToStrForEnumOperands() throws Exception {
+        EnumMemberDefModel low = new EnumMemberDefModel("LOW", 0);
+        InlineEnumDefModel enumDef = new InlineEnumDefModel(List.of(low));
+        TypeDefinitionModel enumType = new TypeDefinitionModel(enumDef);
+        ThreadSpecModel threadSpec = buildThreadSpecWithVar("priority", enumType);
+        WfSpecModel wfSpec = threadSpec.getWfSpec();
+
+        VariableAssignment operand =
+                VariableAssignment.newBuilder().setVariableName("priority").build();
+        VariableAssignment proto = buildEnumNameAssignment(operand);
+        VariableAssignmentModel model = VariableAssignmentModel.fromProto(proto, ctx);
+
+        Optional<TypeDefinitionModel> resolvedType = model.resolveType(null, wfSpec, "entrypoint");
+        Assertions.assertThat(resolvedType).isPresent();
+        Assertions.assertThat(resolvedType.get().getPrimitiveType()).isEqualTo(VariableType.STR);
+        Assertions.assertThat(model.canBeType(VariableType.STR, threadSpec)).isTrue();
+        Assertions.assertThat(model.getRequiredVariableNames()).containsExactly("priority");
+        Assertions.assertThat(model.getRequiredWfRunVarNames()).containsExactly("priority");
+    }
+
+    @Test
+    void shouldRejectEnumNameForNonEnumOperands() {
+        TypeDefinitionModel strType = new TypeDefinitionModel(VariableType.STR);
+        ThreadSpecModel threadSpec = buildThreadSpecWithVar("summary", strType);
+        WfSpecModel wfSpec = threadSpec.getWfSpec();
+
+        VariableAssignment operand =
+                VariableAssignment.newBuilder().setVariableName("summary").build();
+        VariableAssignment proto = buildEnumNameAssignment(operand);
+        VariableAssignmentModel model = VariableAssignmentModel.fromProto(proto, ctx);
+
+        Assertions.assertThatThrownBy(() -> model.resolveType(null, wfSpec, "entrypoint"))
+                .isInstanceOf(InvalidExpressionException.class)
+                .hasMessageContaining("name()");
+    }
+
+    @Test
+    void enumNamePropagatesRequiredNodeNames() {
+        VariableAssignment.NodeOutputReference nodeOutput = VariableAssignment.NodeOutputReference.newBuilder()
+                .setNodeName("classify")
+                .build();
+        VariableAssignment operand =
+                VariableAssignment.newBuilder().setNodeOutput(nodeOutput).build();
+        VariableAssignment proto = buildEnumNameAssignment(operand);
+
+        VariableAssignmentModel model = VariableAssignmentModel.fromProto(proto, ctx);
+        Assertions.assertThat(model.getRequiredNodeNames()).containsExactly("classify");
     }
 }

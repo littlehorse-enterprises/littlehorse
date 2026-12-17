@@ -16,6 +16,7 @@ import io.littlehorse.common.model.getable.global.wfspec.node.NodeModel;
 import io.littlehorse.common.model.getable.global.wfspec.thread.ThreadSpecModel;
 import io.littlehorse.common.model.getable.global.wfspec.variable.expression.ExpressionModel;
 import io.littlehorse.common.util.TypeCastingUtils;
+import io.littlehorse.sdk.common.proto.TypeDefinition.DefinedTypeCase;
 import io.littlehorse.sdk.common.proto.VariableAssignment;
 import io.littlehorse.sdk.common.proto.VariableAssignment.PathCase;
 import io.littlehorse.sdk.common.proto.VariableAssignment.SourceCase;
@@ -47,6 +48,7 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
     private ExpressionModel expression;
     private StructBuilderModel structBuilder;
     private SizeOfModel sizeOf;
+    private EnumNameModel enumName;
     private MapBuilderModel mapBuilder;
     private TypeDefinitionModel targetType;
 
@@ -95,6 +97,9 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
             case SIZE_OF:
                 sizeOf = LHSerializable.fromProto(p.getSizeOf(), SizeOfModel.class, context);
                 break;
+            case ENUM_NAME:
+                enumName = LHSerializable.fromProto(p.getEnumName(), EnumNameModel.class, context);
+                break;
             case MAP_BUILDER:
                 mapBuilder = MapBuilderModel.fromProto(p.getMapBuilder(), context);
                 break;
@@ -140,6 +145,9 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
             case SIZE_OF:
                 out.setSizeOf(sizeOf.toProto());
                 break;
+            case ENUM_NAME:
+                out.setEnumName(enumName.toProto());
+                break;
             case MAP_BUILDER:
                 out.setMapBuilder(mapBuilder.toProto());
                 break;
@@ -168,6 +176,8 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
             }
         } else if (rhsSourceType == SourceCase.STRUCT_BUILDER) {
             out.addAll(structBuilder.getRequiredWfRunVarNames());
+        } else if (rhsSourceType == SourceCase.ENUM_NAME) {
+            out.addAll(enumName.getOperand().getRequiredWfRunVarNames());
         } else if (rhsSourceType == SourceCase.MAP_BUILDER) {
             out.addAll(mapBuilder.getRequiredWfRunVarNames());
         }
@@ -196,6 +206,9 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
         }
         if (rhsSourceType == SourceCase.SIZE_OF) {
             out.addAll(sizeOf.getOperand().getRequiredWfRunVarNames());
+        }
+        if (rhsSourceType == SourceCase.ENUM_NAME) {
+            out.addAll(enumName.getOperand().getRequiredNodeNames());
         }
         if (rhsSourceType == SourceCase.MAP_BUILDER) {
             out.addAll(mapBuilder.getRequiredNodeNames());
@@ -246,6 +259,9 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
                 break;
             case SIZE_OF:
                 baseType = new TypeDefinitionModel(VariableType.INT);
+                break;
+            case ENUM_NAME:
+                baseType = new TypeDefinitionModel(VariableType.STR);
                 break;
             case MAP_BUILDER:
                 if (mapBuilder.getMapType() != null) {
@@ -358,6 +374,17 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
 
                 typeDef = new TypeDefinitionModel(VariableType.INT);
                 break;
+            case ENUM_NAME:
+                Optional<TypeDefinitionModel> enumOperandType =
+                        enumName.getOperand().resolveType(manager, wfSpec, threadSpecName);
+
+                if (enumOperandType.isPresent()
+                        && enumOperandType.get().getDefinedTypeCase() != DefinedTypeCase.INLINE_ENUM_DEF) {
+                    throw new InvalidExpressionException("name() only supports Enum operands");
+                }
+
+                typeDef = new TypeDefinitionModel(VariableType.STR);
+                break;
             case MAP_BUILDER:
                 typeDef = mapBuilder
                         .resolveTypeDefinition(manager, wfSpec, threadSpecName)
@@ -420,6 +447,8 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
             out.add(variableName);
         } else if (rhsSourceType == SourceCase.SIZE_OF) {
             out.addAll(sizeOf.getOperand().getRequiredVariableNames());
+        } else if (rhsSourceType == SourceCase.ENUM_NAME) {
+            out.addAll(enumName.getOperand().getRequiredVariableNames());
         } else if (structBuilder != null) {
             out.addAll(structBuilder.getRequiredVariableNames());
         } else if (mapBuilder != null) {
