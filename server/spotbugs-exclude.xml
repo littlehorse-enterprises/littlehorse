@@ -19,4 +19,10 @@
         <Class name="io.littlehorse.common.model.getable.global.bulkjob.BulkJobModel"/>
         <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
     </Match>
+    <!-- The cached LittleHorseVersion is an immutable protobuf message. -->
+    <Match>
+        <Class name="io.littlehorse.server.Version"/>
+        <Method name="getCurrentServerVersion" returns="io.littlehorse.sdk.common.proto.LittleHorseVersion"/>
+        <Bug pattern="MS_EXPOSE_REP"/>
+    </Match>
 </FindBugsFilter>
