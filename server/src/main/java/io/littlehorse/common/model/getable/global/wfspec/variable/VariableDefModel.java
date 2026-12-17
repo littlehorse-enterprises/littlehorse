@@ -94,8 +94,13 @@ public class VariableDefModel extends LHSerializable<VariableDef> {
 
     public void resolveValue(VariableValueModel value, ReadOnlyMetadataManager metadataManager)
             throws InvalidVariableDefException {
-        // Validate Enums to hydrate their backing values.
-        if (typeDef.getDefinedTypeCase() == DefinedTypeCase.INLINE_ENUM_DEF) {
+        // Validate Enums and Enum arrays to hydrate their backing values.
+        TypeDefinitionModel elementType = typeDef;
+        while (elementType.getDefinedTypeCase() == DefinedTypeCase.INLINE_ARRAY_DEF) {
+            elementType = elementType.getInlineArrayDef().getArrayType();
+            if (elementType == null) return;
+        }
+        if (elementType.getDefinedTypeCase() == DefinedTypeCase.INLINE_ENUM_DEF) {
             validateValue(value, metadataManager);
         }
     }

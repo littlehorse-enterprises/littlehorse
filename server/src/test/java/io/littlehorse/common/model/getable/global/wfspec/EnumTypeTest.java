@@ -73,6 +73,30 @@ class EnumTypeTest {
     }
 
     @Test
+    void extendsEnumArrayDefaultUsingDeclaredElementType() throws Exception {
+        InlineEnumDefModel enumDef = directionEnumType();
+        TypeDefinitionModel elementType = new TypeDefinitionModel(enumDef);
+        InlineArrayDefModel arrayDef = new InlineArrayDefModel(elementType);
+        TypeDefinitionModel arrayType = new TypeDefinitionModel(arrayDef);
+        ArrayList<VariableValueModel> items = new ArrayList<>();
+        items.add(buildEnumValue("EAST"));
+        ArrayModel array = new ArrayModel(items, null);
+        VariableDefModel variable = new VariableDefModel();
+        variable.setTypeDef(arrayType);
+        variable.setDefaultValue(new VariableValueModel(array));
+
+        variable.validateAndPin(null);
+        VariableValueModel south = buildEnumValue("SOUTH");
+        elementType.validateCompatibility(south, null);
+        VariableValueModel extended = variable.getDefaultValue().extend(south);
+        VariableValueModel result = extended.coerceToType(arrayType);
+
+        assertThat(result.getArray().getItems())
+                .extracting(item -> item.getEnumValue().getBackingValue())
+                .containsExactly(10, 11);
+    }
+
+    @Test
     void resolvesBackingValuesInNestedArrays() throws Exception {
         InlineEnumDefModel enumDef = directionEnumType();
         TypeDefinitionModel elementType = new TypeDefinitionModel(enumDef);
@@ -300,6 +324,21 @@ class EnumTypeTest {
 
         assertThatThrownBy(() -> type.validateCompatibility(value, null)).isInstanceOf(TypeValidationException.class);
         assertThatThrownBy(() -> value.coerceToType(type)).isInstanceOf(LHVarSubError.class);
+    }
+
+    @Test
+    void comparesResolvedMemberMappingsRegardlessOfDeclarationOrder() {
+        InlineEnumDefModel enumDef = directionEnumType();
+        TypeDefinitionModel type = new TypeDefinitionModel(enumDef);
+        EnumMemberDefModel north = new EnumMemberDefModel("NORTH", 0);
+        EnumMemberDefModel east = new EnumMemberDefModel("EAST", 10);
+        EnumMemberDefModel south = new EnumMemberDefModel("SOUTH", 11);
+        TypeDefinitionModel reordered = buildEnumType(south, east, north);
+        EnumMemberDefModel implicitSouth = new EnumMemberDefModel("SOUTH", null);
+        TypeDefinitionModel renumbered = buildEnumType(implicitSouth, east, north);
+
+        assertThat(type.isCompatibleWith(reordered)).isTrue();
+        assertThat(type.isCompatibleWith(renumbered)).isFalse();
     }
 
     @Test
