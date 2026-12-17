@@ -26,6 +26,7 @@ import { routes } from '@/app/routes'
 import { OverflowText } from '@/app/(authenticated)/[tenantId]/components/OverflowText'
 import { VariableTypeToFieldComponent } from './VariableTypeToFieldComponent'
 import { ContainerTypeDef, ContainerVariableField } from './ContainerVariableField'
+import { EnumTypeDef, EnumVariableField } from './EnumVariableField'
 
 const StructDefParentContext = createContext<{
   parentDisabled: boolean
@@ -188,6 +189,58 @@ const StructContainerField: FC<{
 
   return (
     <ContainerVariableField
+      name={fieldName}
+      fieldId={fieldId}
+      typeDef={typeDef}
+      required={required}
+      description={description}
+      masked={masked}
+      disabled={disabled}
+      defaultValue={defaultValue}
+      includeDefaultValue={includeDefaultValue}
+      onTypedValueChange={handleValueChange}
+    />
+  )
+}
+
+const StructEnumField: FC<{
+  fieldName: string
+  description?: string
+  typeDef: EnumTypeDef
+  structPath: string[]
+  structDefId?: StructDefId
+  required: boolean
+  masked: boolean
+  disabled: boolean
+  defaultValue?: VariableValue
+  includeDefaultValue: boolean
+}> = ({
+  fieldName,
+  description,
+  typeDef,
+  structPath,
+  structDefId,
+  required,
+  masked,
+  disabled,
+  defaultValue,
+  includeDefaultValue,
+}) => {
+  const structForm = useStructFormContext()
+  const fieldId = useMemo(() => [STRUCT_FORM_FIELD_PREFIX, ...structPath, fieldName].join('.'), [fieldName, structPath])
+  const handleValueChange = useCallback(
+    (value?: VariableValue) => {
+      if (value) {
+        structForm.setFieldValue(structPath, structDefId, fieldName, value)
+      } else {
+        structForm.clearFieldValue(structPath, fieldName)
+      }
+    },
+    [fieldName, structDefId, structForm, structPath]
+  )
+
+  return (
+    <EnumVariableField
       name={fieldName}
       fieldId={fieldId}
       typeDef={typeDef}
@@ -383,6 +436,22 @@ export const StructDefGroup: FC<StructDefGroupProps> = ({
                   fieldName={name}
                   description={description}
                   typeDef={fieldType as ContainerTypeDef}
+                  structPath={currentStructPath}
+                  structDefId={structDefId}
+                  required={fieldRequired}
+                  masked={fieldType.masked}
+                  disabled={parentDisabled || isDisabled}
+                  defaultValue={effectiveDefaultValue}
+                  includeDefaultValue={includeDefaultValues}
+                />
+              )
+            } else if (definedType.oneofKind === 'inlineEnumDef') {
+              return (
+                <StructEnumField
+                  key={name}
+                  fieldName={name}
+                  description={description}
+                  typeDef={fieldType as EnumTypeDef}
                   structPath={currentStructPath}
                   structDefId={structDefId}
                   required={fieldRequired}

@@ -5,6 +5,7 @@ import { SearchFooter } from '@/app/(authenticated)/[tenantId]/components/Search
 import { usePersistedSearchLimit } from '@/app/hooks/usePersistedSearchLimit'
 import { routes } from '@/app/routes'
 import { wfRunIdToPath, getVariableValue, localDateTimeToUTCIsoString, utcToLocalDateTime } from '@/app/utils'
+import { tryFormatAsJson } from '@/app/utils/tryFormatAsJson'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -326,11 +327,7 @@ export const ExternalEventDef: FC<Props> = ({ spec }) => {
                                 <TableCell>
                                   <pre className="text-xs">
                                     {correlatedEvent.content
-                                      ? JSON.stringify(
-                                          JSON.parse(getVariableValue(correlatedEvent.content)?.toString() ?? ''),
-                                          null,
-                                          2
-                                        )
+                                      ? tryFormatAsJson(getVariableValue(correlatedEvent.content))
                                       : 'N/A'}
                                   </pre>
                                 </TableCell>

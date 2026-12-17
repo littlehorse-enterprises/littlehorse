@@ -26,6 +26,9 @@ const collectNodeOutputNames = (assignment: VariableAssignment | undefined, name
     case 'sizeOf':
       collectNodeOutputNames(source.sizeOf.operand, names)
       break
+    case 'enumName':
+      collectNodeOutputNames(source.enumName.operand, names)
+      break
     case 'mapBuilder':
       source.mapBuilder.entries.forEach(entry => {
         collectNodeOutputNames(entry.key, names)

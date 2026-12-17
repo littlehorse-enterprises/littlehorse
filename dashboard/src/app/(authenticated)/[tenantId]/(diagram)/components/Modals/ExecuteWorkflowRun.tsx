@@ -87,11 +87,14 @@ export const ExecuteWorkflowRun: FC<Modal<WfSpec>> = ({ data: wfSpec }) => {
 
         const caseName = matchVariableType(key)
 
+        // Omit cleared Enums so the server can apply the workflow default.
+        if (caseName === 'enum' && !primitiveValues[key]) return acc
+
         // Container types (Map/Array) are entered as human-friendly JSON in a textarea
         // (e.g. {"one":1}) and need the declared key/element types to build proper entries.
         // fromJson would reject that shape and the create() fallback below would silently
         // produce an EMPTY container, discarding the user's data.
-        if (caseName === 'map' || caseName === 'array') {
+        if (caseName === 'map' || caseName === 'array' || caseName === 'enum') {
           try {
             acc[transformedKey] = getTypedVariableValueFromTypeDef(
               variableDef?.varDef?.typeDef,

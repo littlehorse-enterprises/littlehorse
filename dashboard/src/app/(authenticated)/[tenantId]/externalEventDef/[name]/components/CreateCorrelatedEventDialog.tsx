@@ -192,6 +192,7 @@ export default function CreateCorrelatedEventDialog({
               contentType={contentType}
               contentValue={contentValue}
               setContentValue={setContentValue}
+              typeDef={spec.typeInformation?.returnType}
               validateJson={validateJson}
               jsonError={jsonError}
             />
