@@ -16,14 +16,12 @@ import io.littlehorse.common.model.getable.core.wfrun.SubNodeRun;
 import io.littlehorse.common.model.getable.core.wfrun.failure.FailureModel;
 import io.littlehorse.common.model.getable.global.taskdef.TaskDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.node.subnode.TaskNodeModel;
-import io.littlehorse.common.model.getable.objectId.CheckpointIdModel;
 import io.littlehorse.common.model.getable.objectId.TaskRunIdModel;
 import io.littlehorse.sdk.common.proto.LHErrorType;
 import io.littlehorse.sdk.common.proto.TaskNodeRun;
 import io.littlehorse.sdk.common.proto.TaskStatus;
 import io.littlehorse.server.streams.topology.core.CoreProcessorContext;
 import io.littlehorse.server.streams.topology.core.ExecutionContext;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -155,15 +153,6 @@ public class TaskNodeRunModel extends SubNodeRun<TaskNodeRun> {
 
     @Override
     public List<? extends CoreObjectId<?, ?, ?>> getCreatedSubGetableIds(CoreProcessorContext context) {
-        List<CoreObjectId<?, ?, ?>> out = new ArrayList<>();
-        out.add((CoreObjectId<?, ?, ?>) taskRunId);
-
-        TaskRunModel taskRun = context.getableManager().get(taskRunId);
-        if (taskRun != null) {
-            for (int i = 0; i < taskRun.getTotalCheckpoints(); i++) {
-                out.add(new CheckpointIdModel(taskRunId, i));
-            }
-        }
-        return out;
+        return taskRunId == null ? List.of() : List.of(taskRunId);
     }
 }

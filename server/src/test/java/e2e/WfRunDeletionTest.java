@@ -17,10 +17,15 @@ import io.littlehorse.sdk.common.proto.LittleHorseGrpc.LittleHorseBlockingStub;
 import io.littlehorse.sdk.common.proto.NodeRun;
 import io.littlehorse.sdk.common.proto.PutExternalEventDefRequest;
 import io.littlehorse.sdk.common.proto.PutExternalEventRequest;
+import io.littlehorse.sdk.common.proto.PutTaskDefRequest;
+import io.littlehorse.sdk.common.proto.RunWfRequest;
 import io.littlehorse.sdk.common.proto.SearchWfRunRequest;
+import io.littlehorse.sdk.common.proto.TaskRun;
 import io.littlehorse.sdk.common.proto.TaskRunId;
+import io.littlehorse.sdk.common.proto.TaskStatus;
 import io.littlehorse.sdk.common.proto.WfRunId;
 import io.littlehorse.sdk.common.proto.WfRunIdList;
+import io.littlehorse.sdk.common.proto.WfSpecId;
 import io.littlehorse.sdk.common.util.Arg;
 import io.littlehorse.sdk.wfsdk.WfRunVariable;
 import io.littlehorse.sdk.wfsdk.Workflow;
@@ -221,6 +226,37 @@ public class WfRunDeletionTest {
         // Verify that the TaskRun is gone.
         assertThat(LHTestExceptionUtil.throwsNotFound(() -> {
                     client.getTaskRun(taskRunId);
+                    return null;
+                }))
+                .isTrue();
+    }
+
+    @Test
+    void deletingWfRunShouldRemoveAnUnclaimedTaskRun() {
+        String name = "delete-unclaimed-task";
+        client.putTaskDef(PutTaskDefRequest.newBuilder().setName(name).build());
+        Workflow.newWorkflow(name, wf -> wf.execute(name), new LHConfig()).registerWfSpec(client);
+        Awaitility.await()
+                .ignoreException(io.grpc.StatusRuntimeException.class)
+                .until(() ->
+                        client.getWfSpec(WfSpecId.newBuilder().setName(name).build()) != null);
+        WfRunId owner = client.runWf(
+                        RunWfRequest.newBuilder().setWfSpecName(name).build())
+                .getId();
+        TaskRun task = client.listTaskRuns(
+                        ListTaskRunsRequest.newBuilder().setWfRunId(owner).build())
+                .getResults(0);
+        assertThat(task.getStatus()).isEqualTo(TaskStatus.TASK_SCHEDULED);
+
+        client.deleteWfRun(DeleteWfRunRequest.newBuilder().setId(owner).build());
+
+        assertThat(LHTestExceptionUtil.throwsNotFound(() -> {
+                    client.getWfRun(owner);
+                    return null;
+                }))
+                .isTrue();
+        assertThat(LHTestExceptionUtil.throwsNotFound(() -> {
+                    client.getTaskRun(task.getId());
                     return null;
                 }))
                 .isTrue();

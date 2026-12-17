@@ -44,6 +44,7 @@ public class DeleteWfRunRequestModelTest {
         when(run.getThreadRunIterator()).thenReturn(mock(ThreadRunIterator.class));
         when(manager.get(owner)).thenReturn(run);
         when(manager.tryToDeleteAllExternalEventsFor(owner, 1)).thenReturn(false, true);
+        when(manager.tryToDeleteTaskStateFor(owner, 1)).thenReturn(true);
         InternalDeleteWfRunRequestModel delete = new InternalDeleteWfRunRequestModel();
         delete.setWfRunId(owner);
 

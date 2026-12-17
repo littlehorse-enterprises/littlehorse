@@ -2,16 +2,20 @@ package io.littlehorse.server.streams.storeinternals;
 
 import com.google.protobuf.Message;
 import io.littlehorse.common.LHServerConfig;
+import io.littlehorse.common.Storeable;
 import io.littlehorse.common.model.CoreGetable;
 import io.littlehorse.common.model.CoreOutputTopicGetable;
 import io.littlehorse.common.model.corecommand.CommandModel;
 import io.littlehorse.common.model.getable.CoreObjectId;
 import io.littlehorse.common.model.getable.core.externalevent.ExternalEventModel;
+import io.littlehorse.common.model.getable.core.taskrun.CheckpointModel;
+import io.littlehorse.common.model.getable.core.taskrun.TaskRunModel;
 import io.littlehorse.common.model.getable.core.wfrun.WfRunModel;
 import io.littlehorse.common.model.getable.objectId.ExternalEventIdModel;
 import io.littlehorse.common.model.getable.objectId.WfRunIdModel;
 import io.littlehorse.common.model.metadatacommand.OutputTopicConfigModel;
 import io.littlehorse.common.model.outputtopic.OutputTopicRecordModel;
+import io.littlehorse.common.proto.GetableClassEnum;
 import io.littlehorse.common.proto.StoreableType;
 import io.littlehorse.sdk.common.proto.LHStatus;
 import io.littlehorse.server.streams.store.StoredGetable;
@@ -155,6 +159,12 @@ public class GetableManager extends ReadOnlyGetableManager {
                 store.put(inventory);
             }
         }
+        if (thingToDelete instanceof TaskRunModel taskRun) {
+            if (!id.equals(taskRun.getId())) {
+                throw new IllegalStateException("Stored TaskRun ID does not match lookup key " + id);
+            }
+            ctx.getTaskManager().deleteScheduledTask(taskRun);
+        }
 
         // Then we need to update the GetableToStore to reflect that we're
         // going to delete it. Also note that since we called get(), we know
@@ -198,6 +208,50 @@ public class GetableManager extends ReadOnlyGetableManager {
             }
         }
         return true;
+    }
+
+    public boolean tryToDeleteTaskStateFor(WfRunIdModel wfRunId, int limit) {
+        String prefix = StoredGetable.getRocksDBKey(wfRunId.toString(), GetableClassEnum.TASK_RUN);
+        // Keep the trailing slash when range() converts the lower bound to the legacy key layout.
+        try (var tasks = store.range(prefix + '\0', prefix + "~", StoredGetable.class)) {
+            while (limit > 0 && tasks.hasNext()) {
+                var entry = tasks.next();
+                TaskRunModel task = (TaskRunModel) entry.getValue().getStoredObject();
+                validateCleanupKey(
+                        entry.getKey(), task.getId(), wfRunId, task.getId().getWfRunId());
+                delete(task.getId());
+                limit--;
+            }
+            if (tasks.hasNext()) {
+                return false;
+            }
+        }
+
+        // Checkpoint keys are ungrouped and begin with the full WfRun ID.
+        String checkpointPrefix = GetableClassEnum.CHECKPOINT.getNumber() + "/" + wfRunId + "/";
+        try (var checkpoints = store.prefixScan(checkpointPrefix, StoredGetable.class)) {
+            while (limit > 0 && checkpoints.hasNext()) {
+                var entry = checkpoints.next();
+                CheckpointModel checkpoint = (CheckpointModel) entry.getValue().getStoredObject();
+                validateCleanupKey(
+                        entry.getKey(),
+                        checkpoint.getId(),
+                        wfRunId,
+                        checkpoint.getId().getTaskRun().getWfRunId());
+                delete(checkpoint.getId());
+                limit--;
+            }
+            return !checkpoints.hasNext();
+        }
+    }
+
+    private void validateCleanupKey(
+            String scannedKey, CoreObjectId<?, ?, ?> id, WfRunIdModel expectedOwner, WfRunIdModel actualOwner) {
+        String groupedKey = Storeable.getFullStoreKey(StoreableType.STORED_GETABLE, id.getStoreableKey());
+        String legacyKey = Storeable.getStorePrefix(StoreableType.STORED_GETABLE, id.getType()) + id;
+        if (!expectedOwner.equals(actualOwner) || !(scannedKey.equals(groupedKey) || scannedKey.equals(legacyKey))) {
+            throw new IllegalStateException("Stored getable ID " + id + " does not match cleanup key " + scannedKey);
+        }
     }
 
     /**
