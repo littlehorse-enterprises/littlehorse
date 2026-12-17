@@ -2,7 +2,9 @@ package io.littlehorse.sdk.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 
+import io.littlehorse.sdk.common.adapter.LHIntegerAdapter;
 import io.littlehorse.sdk.common.adapter.LHStringAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
@@ -172,6 +174,28 @@ public class LHLibUtilTest {
         String dateJson = LHLibUtil.LH_GSON.toJson(currentDate);
         Date parsedDate = LHLibUtil.LH_GSON.fromJson(dateJson, Date.class);
         Assertions.assertThat(parsedDate.getTime()).isEqualTo(currentDate.getTime());
+    }
+
+    @Test
+    void shouldRejectOverflowingIntButPreserveLong() {
+        VariableValue value = VariableValue.newBuilder().setInt(4_294_967_297L).build();
+
+        assertThat(LHLibUtil.varValToObj(value, long.class)).isEqualTo(value.getInt());
+        assertThat(LHLibUtil.varValToObj(value, Long.class)).isEqualTo(value.getInt());
+        assertThatThrownBy(() -> LHLibUtil.varValToObj(value, int.class)).isInstanceOf(LHSerdeException.class);
+        assertThatThrownBy(() -> LHLibUtil.varValToObj(value, Integer.class)).isInstanceOf(LHSerdeException.class);
+    }
+
+    @Test
+    void shouldRejectOverflowingIntBeforeCallingAdapter() {
+        LHIntegerAdapter<?> adapter = mock(LHIntegerAdapter.class);
+        when(adapter.getVariableType()).thenReturn(VariableType.INT);
+        LHTypeAdapterRegistry registry = LHTypeAdapterRegistry.from(Map.of(UUID.class, adapter));
+        VariableValue value = VariableValue.newBuilder().setInt(4_294_967_297L).build();
+
+        assertThatThrownBy(() -> LHLibUtil.varValToObj(value, UUID.class, registry))
+                .isInstanceOf(LHSerdeException.class);
+        verify(adapter, never()).fromInteger(anyInt());
     }
 
     @Test
