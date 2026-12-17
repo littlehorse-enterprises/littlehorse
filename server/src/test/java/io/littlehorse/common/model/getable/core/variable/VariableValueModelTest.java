@@ -251,6 +251,24 @@ public class VariableValueModelTest {
     }
 
     @Test
+    void shouldRejectOverflowingIndexWhenRemovingFromJsonArray() {
+        VariableValueModel array = new VariableValueModel(new ArrayList<>(List.of(10L)));
+
+        assertThatThrownBy(() -> array.removeIndex(new VariableValueModel(4_294_967_296L)))
+                .isInstanceOf(LHVarSubError.class);
+    }
+
+    @Test
+    void shouldRejectOverflowingIndexWhenRemovingFromNativeArray() {
+        ArrayModel items = new ArrayModel(
+                new ArrayList<>(List.of(new VariableValueModel(10L))), new TypeDefinitionModel(VariableType.INT));
+        VariableValueModel array = new VariableValueModel(items);
+
+        assertThatThrownBy(() -> array.removeIndex(new VariableValueModel(4_294_967_296L)))
+                .isInstanceOf(LHVarSubError.class);
+    }
+
+    @Test
     void shouldResolveSizeForNativeArray() throws LHVarSubError {
         ArrayList<VariableValueModel> items = new ArrayList<>();
         items.add(new VariableValueModel(10L));

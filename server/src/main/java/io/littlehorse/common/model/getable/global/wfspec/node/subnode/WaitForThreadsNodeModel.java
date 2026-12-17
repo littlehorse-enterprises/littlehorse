@@ -113,10 +113,8 @@ public class WaitForThreadsNodeModel extends SubNode<WaitForThreadsNode> {
         switch (type) {
             case THREADS:
                 for (ThreadToWaitForModel ttwf : threads.getThreads()) {
-                    int threadRunNumber = thread.assignVariable(ttwf.getThreadRunNumber())
-                            .asInt()
-                            .getIntVal()
-                            .intValue();
+                    int threadRunNumber =
+                            thread.assignVariable(ttwf.getThreadRunNumber()).asInt32Exact();
                     out.add(new WaitForThreadModel(nodeRun, threadRunNumber, currentCommandTime, context));
                 }
                 break;

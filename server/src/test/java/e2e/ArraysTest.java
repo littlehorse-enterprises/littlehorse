@@ -354,6 +354,17 @@ public class ArraysTest {
     }
 
     @Test
+    public void shouldRejectOverflowingArrayRemovalIndex() {
+        workflowVerifier
+                .prepareRun(arrayRemoveIndexWf, Arg.of("index", 4_294_967_296L))
+                .waitForStatus(LHStatus.ERROR)
+                .thenVerifyNodeRun(
+                        0, 1, nodeRun -> assertThat(nodeRun.getFailures(0).getFailureName())
+                                .isEqualTo("VAR_SUB_ERROR"))
+                .start();
+    }
+
+    @Test
     public void shouldNotFailIfSpawnWfThreadRuns_WithNativeArray() {
         WorkflowVerifier verifier = this.workflowVerifier;
         Long[] arr = {1L, 2L, 3L};
@@ -521,7 +532,8 @@ public class ArraysTest {
                     WfRunVariable arrVar = thread.declareArray("my-array", Long.class);
                     TaskNodeOutput produced = thread.execute("produce-array");
                     arrVar.assign(produced);
-                    arrVar.assign(arrVar.removeIndex(1));
+                    WfRunVariable index = thread.declareInt("index").withDefault(1);
+                    arrVar.assign(arrVar.removeIndex(index));
                 },
                 new LHConfig());
     }
