@@ -6,8 +6,10 @@ import io.littlehorse.sdk.common.proto.EnumMemberDef;
 import io.littlehorse.sdk.common.proto.InlineEnumDef;
 import io.littlehorse.server.streams.topology.core.ExecutionContext;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -27,6 +29,19 @@ public class InlineEnumDefModel extends LHSerializable<InlineEnumDef> {
 
     public InlineEnumDefModel(InlineEnumDefModel other) {
         initFrom(other.toProto().build(), null);
+    }
+
+    // Declaration order determines implicit values, but only the resolved mapping defines identity.
+    @EqualsAndHashCode.Include(replaces = "members")
+    private Map<String, Long> resolvedMembers() {
+        Map<String, Long> values = new HashMap<>();
+        long next = 0;
+        for (EnumMemberDefModel member : members) {
+            long value = member.getBackingValue() == null ? next : member.getBackingValue();
+            values.put(member.getName(), value);
+            next = value + 1;
+        }
+        return values;
     }
 
     @Override
