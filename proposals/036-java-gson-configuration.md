@@ -13,7 +13,7 @@ Author: Jacob Snarr
 
 ## Background
 
-When a Java Task accepts or returns a POJO or Record that is not annotated with `@LHStructDef`, the Java SDK serializes it as a `JSON_OBJ` (or `JSON_ARR` for collections) using a fixed internal Gson instance (`LHLibUtil.LH_GSON`). 
+By default, the Java SDK uses a fixed internal Gson instance (`LHLibUtil.LH_GSON`) to read and write `JSON_OBJ` and `JSON_ARR` values for Java Tasks.
 
 **Users currently have no way to configure that Gson instance.**
 
@@ -30,9 +30,9 @@ public AddressUpdate clearAddressLine2() {
 
 Because Gson omits `null` fields by default, the Java SDK serializes the Task's return value as `{}` instead of `{"addressLine2":null}`. Downstream Tasks have no way to distinguish an omitted field from one that was explicitly cleared.
 
-Today, the only workaround is to register an `LHJsonObjAdapter<AddressUpdate>` and write out `{"addressLine2":null}` manually—and repeat that for every class that needs custom serialization. Gson already lets users configure this once (along with field naming policies, number handling, and custom adapters) through `GsonBuilder`.
+Today, users can register an `LHJsonObjAdapter<AddressUpdate>` that delegates to a Gson instance with `serializeNulls()` enabled. This lets users choose different serialization and deserialization rules for each type. If they want the same policy for every JSON payload, they can share that Gson instance across adapters, but they still have to register an adapter for each top-level type.
 
-While `JSON_OBJ` and `JSON_ARR` are planned to be deprecated and removed in LittleHorse 2.0 in favor of `Struct`s (see [Proposal 002](./002-move-to-strong-typing.md)), many users still rely on JSON payloads today. Exposing Gson configuration gives those users full control over how their JSON is serialized and deserialized in the meantime.
+While `JSON_OBJ` and `JSON_ARR` are planned to be deprecated and removed in LittleHorse 2.0 in favor of `Struct`s (see [Proposal 002](./002-move-to-strong-typing.md)), many users still rely on JSON payloads today. Exposing Gson configuration lets them set a common policy for every JSON payload the SDK handles through Gson, including new types.
 
 ## Proposed Solution
 
@@ -49,15 +49,26 @@ With this configuration, the same Task returns `{"addressLine2":null}`. The sett
 
 ### Java SDK Changes
 
-We add one method to `LHConfig.LHConfigBuilder`:
+We add one method to `LHConfig.LHConfigBuilder` and document its scope in the Javadoc.
 
 ```java
+/**
+ * Configures how Task Workers using this LHConfig read and write JSON with Gson.
+ *
+ * <p>This advanced setting applies only to the Java SDK. The LH Server uses its
+ * own Gson configuration and may reserialize JSON differently. Before changing
+ * field names or formats, check existing Workflow JSONPaths and make sure
+ * Workers can still read values from earlier WfRuns.
+ *
+ * @param configurator receives a builder with the SDK defaults and returns the Gson to use
+ * @return this builder
+ */
 public LHConfigBuilder configureGson(Function<GsonBuilder, Gson> configurator)
 ```
 
-When we build the `LHConfig`, we can call the configurator once with `LHLibUtil.LH_GSON.newBuilder()`. This gives users our existing `LH_GSON` configurations; date and timestamp adapters and `LONG_OR_DOUBLE` number policy as a starting point.
+When we build the `LHConfig`, we call the configurator once with `LHLibUtil.LH_GSON.newBuilder()`. This gives users our existing date and timestamp adapters and the `LONG_OR_DOUBLE` number policy as a starting point.
 
-Users will be able to change any Gson setting, register their own adapters, or return a Gson instance they already use elsewhere
+Users can change Gson settings, register their own adapters, or return a Gson instance they already use elsewhere.
 
 ```java
 LHConfig config = LHConfig.newBuilder()
@@ -72,21 +83,25 @@ In the latter case, the application supplies all of the defaults. Calling `confi
 
 ### Scope and Behavior
 
-The same policy applies to all classes serialized by Gson with this `LHConfig`. Two Task Workers in the same JVM can use different policies. For example, an application can use `FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES` to read and write `address_line2` across all of its JSON payloads without annotating each field. Writer settings on the configured `Gson`, such as pretty printing or disabling HTML escaping, also take effect.
+The policy applies to all classes the SDK reads and writes through Gson with this `LHConfig`. Two Task Workers in the same JVM can use different policies. For example, a Worker can use `FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES` to read and write `firstName` as `first_name`, exclude sensitive fields before sending a payload to the Server, or use a custom deserializer to map incoming JSON to a Java domain object.
+
+The LH Server uses its own Gson configuration when it reserializes JSON. Since [#1956](https://github.com/littlehorse-enterprises/littlehorse/pull/1956), the Server has enabled `serializeNulls()`, so it preserves `{"addressLine2":null}` when it reads and writes the object. Other settings can produce different results. For example, a Worker can send pretty-printed JSON, but the Server may write it back without the extra whitespace.
 
 ### Type Adapters
 
 An `LHTypeAdapter` still determines how a particular Java class maps to a LittleHorse type. For example, if we register an `LHJsonObjAdapter<AddressUpdate>`, the adapter reads and writes the entire JSON object. We don't run its output through Gson a second time.
 
-A Gson adapter applies within JSON. For example, we can register a Gson adapter to write an `Instant` inside an address update as epoch milliseconds. A Task returning an `Instant` directly still returns a LittleHorse `TIMESTAMP`.
+Suppose a Task returns a `Customer` with an `AddressUpdate` field. When the SDK passes the `Customer` to Gson, Gson handles the nested field without consulting the SDK's `LHJsonObjAdapter<AddressUpdate>`. Enabling `serializeNulls()` on the Worker preserves the nested `addressLine2` field without requiring an adapter for `Customer`.
+
+A Gson adapter applies within JSON. For example, we can register a Gson adapter to write a customer's `Instant` field as a JSON number representing epoch milliseconds. A Task returning an `Instant` directly still returns a LittleHorse `TIMESTAMP`.
 
 ## Backwards Compatibility
 
 If the user doesn't supply any custom configurations, we continue to use `LHLibUtil.LH_GSON` and the existing serialization path. All existing constructors and method signatures remain available. Standalone calls such as `LHLibUtil.objToVarVal(update)` and `LHVariableMapper.as(...)` continue to use the SDK defaults.
 
-There are no changes to protobuf or the LH Server. The Server uses its own Gson configuration when modifying JSON in a Workflow. Enabling `serializeNulls()` on a Task Worker therefore doesn't guarantee that an explicit null survives a subsequent Workflow mutation.
+This proposal requires no changes to protobuf or the LH Server.
 
-For users, changing GSON policies can break existing Workflows even if all of its Workers use the same configuration. If they change a field naming policy, a JSONPath of `$.addressLine2` will no longer find `address_line2`. Before switching writers, users should account for existing JSONPaths and make sure readers can handle values from both old and new `WfRun`s.
+Changing Gson policies can break existing Workflows even if all Workers use the same configuration. If a Worker starts writing `address_line2`, an existing JSONPath of `$.addressLine2` will no longer find it. Before switching writers, users should account for existing JSONPaths and make sure readers can handle values from both old and new `WfRun`s.
 
 ## Alternatives
 
