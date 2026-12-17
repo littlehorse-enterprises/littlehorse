@@ -186,7 +186,7 @@ public class LHStructDefType extends LHClassType {
         for (LHStructProperty property : this.getStructProperties()) {
             LHClassType coreType = getResolvedDependencyType(property.getPropertyType(typeAdapterRegistry));
 
-            if (coreType instanceof LHPrimitiveType) {
+            if (coreType instanceof LHPrimitiveType || coreType instanceof LHInlineEnumType) {
                 continue;
             }
             if (coreType instanceof LHStructDefType) {

@@ -572,6 +572,12 @@ public class LHStructDefTypeTest {
     }
 
     @Test
+    void shouldExcludeEnumFieldsFromStructDependencies() {
+        LHStructDefType type = new LHStructDefType(EnumRecord.class, LHTypeAdapterRegistry.empty());
+        assertThat(type.getDependencyClasses()).containsExactly(type);
+    }
+
+    @Test
     void shouldBuildInlineEnumFieldSchema() {
         InlineStructDef actualDefinition =
                 new LHStructDefType(EnumRecord.class, LHTypeAdapterRegistry.empty()).getInlineStructDef();
