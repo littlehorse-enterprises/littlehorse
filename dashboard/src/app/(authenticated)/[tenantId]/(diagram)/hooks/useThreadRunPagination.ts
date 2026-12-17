@@ -1,72 +1,69 @@
 import { getArchivedThreadRun } from '@/app/actions/getArchivedThreadRun'
-import { ThreadRun, WfRun } from 'littlehorse-client/proto'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ThreadRun, VariableValue, WfRun } from 'littlehorse-client/proto'
+import useSWR from 'swr'
 
-const PAGE_SIZE = 10
+export const THREAD_RUN_PAGE_SIZE = 10
 
-type UseThreadRunPaginationProps = {
-  wfRun?: WfRun
-  page: number
-  tenantId: string
+export type NavigationState = 'Active' | 'Archived' | 'Queued'
+export type NavigableThreadRun = ThreadRun & {
+  navigationState: NavigationState
+  /** Inputs a queued ThreadRun will start with; the only thing that tells queued fan-out runs apart. */
+  inputVars?: Record<string, VariableValue>
 }
 
-export const useThreadRunPagination = ({ wfRun, page, tenantId }: UseThreadRunPaginationProps) => {
-  const [archivedThreadRuns, setArchivedThreadRuns] = useState<Map<number, ThreadRun>>(new Map())
-  const [isLoading, setIsLoading] = useState(false)
-  const archivedRef = useRef(archivedThreadRuns)
+const activeState = (thread: ThreadRun): NavigationState =>
+  (thread as ThreadRun & { isArchived?: boolean }).isArchived ? 'Archived' : 'Active'
 
-  useEffect(() => {
-    archivedRef.current = archivedThreadRuns
-  }, [archivedThreadRuns])
+/** The ThreadRuns held in the WfRun itself, which can be searched without extra requests. */
+export const getLoadedThreadRuns = (wfRun?: WfRun): NavigableThreadRun[] =>
+  (wfRun?.threadRuns ?? []).map(thread => ({ ...thread, navigationState: activeState(thread) }))
 
-  let threadRunNumbersNeeded = useMemo(() => {
-    if (wfRun?.greatestThreadrunNumber === undefined) return []
-    const start = (page - 1) * PAGE_SIZE
-    const end = Math.min(start + PAGE_SIZE - 1, wfRun.greatestThreadrunNumber)
-    return Array.from({ length: end - start + 1 }, (_, i) => start + i)
-  }, [wfRun?.greatestThreadrunNumber, page])
+type Props = { wfRun?: WfRun; numbers: number[]; tenantId: string }
 
-  useEffect(() => {
-    if (!wfRun?.id || threadRunNumbersNeeded.length === 0) {
-      setArchivedThreadRuns(new Map())
-      return
-    }
-
-    const presentNumbers = new Set(wfRun.threadRuns.map(tr => tr.number))
-    const missingNumbers = threadRunNumbersNeeded.filter(num => !presentNumbers.has(num))
-    const numbersToFetch = missingNumbers.filter(num => !archivedRef.current.has(num))
-
-    if (numbersToFetch.length === 0) return
-
-    setIsLoading(true)
-    Promise.all(numbersToFetch.map(num => getArchivedThreadRun({ wfRunId: wfRun.id!, threadRunNumber: num, tenantId })))
-      .then(results => {
-        setArchivedThreadRuns(prev => {
-          const updated = new Map(prev)
-          results.forEach((archived, i) => {
-            if (archived?.threadRun) {
-              updated.set(numbersToFetch[i], archived.threadRun)
-            }
-          })
-          return updated
-        })
-      })
-      .finally(() => setIsLoading(false))
-  }, [wfRun?.id, wfRun?.threadRuns, threadRunNumbersNeeded, tenantId])
-
-  const threadRuns = useMemo(() => {
-    if (!wfRun) return []
-    const presentMap = new Map(wfRun.threadRuns.map(tr => [tr.number, tr]))
-    return threadRunNumbersNeeded
-      .map(num => presentMap.get(num) ?? archivedThreadRuns.get(num))
-      .filter((tr): tr is ThreadRun => !!tr)
-      .sort((a, b) => a.number - b.number)
-  }, [wfRun, threadRunNumbersNeeded, archivedThreadRuns])
-
-  const totalPages = useMemo(
-    () => (wfRun?.greatestThreadrunNumber ? Math.ceil((wfRun.greatestThreadrunNumber + 1) / PAGE_SIZE) : 1),
-    [wfRun?.greatestThreadrunNumber]
+/** Resolves ThreadRun numbers, fetching the archived or queued ones that the WfRun no longer holds. */
+export const useThreadRuns = ({ wfRun, numbers, tenantId }: Props) => {
+  const present = new Map(wfRun?.threadRuns.map(thread => [thread.number, thread]))
+  const missing = numbers.filter(number => !present.has(number))
+  const { data, isLoading } = useSWR(
+    wfRun?.id && missing.length ? ['inactiveThreadRuns', tenantId, wfRun.id, missing] : null,
+    async () =>
+      Promise.all(
+        missing.map(threadRunNumber => getArchivedThreadRun({ wfRunId: wfRun!.id!, tenantId, threadRunNumber }))
+      )
   )
+  const inactive = new Map(data?.flatMap(run => (run?.threadRun ? [[run.threadRun.number, run] as const] : [])))
+  const threadRuns = numbers.flatMap((number): NavigableThreadRun[] => {
+    const active = present.get(number)
+    if (active) return [{ ...active, navigationState: activeState(active) }]
+    const stored = inactive.get(number)
+    if (!stored?.threadRun) return []
+    if (stored.inactiveReason.oneofKind === 'queued')
+      return [{ ...stored.threadRun, navigationState: 'Queued', inputVars: stored.inactiveReason.queued?.inputVars }]
+    return [{ ...stored.threadRun, navigationState: 'Archived' }]
+  })
+  return { threadRuns, isLoading: missing.length > 0 && isLoading }
+}
 
-  return { threadRuns, isLoading, totalPages }
+type PageProps = Omit<Props, 'numbers'> & {
+  page: number
+  /** The ordered numbers to page through. Defaults to every ThreadRun in the WfRun. */
+  numbers?: number[]
+  /** Skip the inactive lookups, e.g. while the list is not on screen. */
+  paused?: boolean
+  pageSize?: number
+}
+
+export const useThreadRunPagination = ({
+  wfRun,
+  page,
+  tenantId,
+  numbers,
+  paused,
+  pageSize = THREAD_RUN_PAGE_SIZE,
+}: PageProps) => {
+  const all = numbers ?? Array.from({ length: (wfRun?.greatestThreadrunNumber ?? -1) + 1 }, (_, i) => i)
+  const totalPages = Math.max(1, Math.ceil(all.length / pageSize))
+  const start = (page - 1) * pageSize
+  const pageNumbers = paused ? [] : all.slice(start, start + pageSize)
+  return { ...useThreadRuns({ wfRun, numbers: pageNumbers, tenantId }), totalPages, pageNumbers }
 }

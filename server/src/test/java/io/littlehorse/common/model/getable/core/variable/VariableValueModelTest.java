@@ -251,6 +251,24 @@ public class VariableValueModelTest {
     }
 
     @Test
+    void shouldRejectOverflowingIndexWhenRemovingFromJsonArray() {
+        VariableValueModel array = new VariableValueModel(new ArrayList<>(List.of(10L)));
+
+        assertThatThrownBy(() -> array.removeIndex(new VariableValueModel(4_294_967_296L)))
+                .isInstanceOf(LHVarSubError.class);
+    }
+
+    @Test
+    void shouldRejectOverflowingIndexWhenRemovingFromNativeArray() {
+        ArrayModel items = new ArrayModel(
+                new ArrayList<>(List.of(new VariableValueModel(10L))), new TypeDefinitionModel(VariableType.INT));
+        VariableValueModel array = new VariableValueModel(items);
+
+        assertThatThrownBy(() -> array.removeIndex(new VariableValueModel(4_294_967_296L)))
+                .isInstanceOf(LHVarSubError.class);
+    }
+
+    @Test
     void shouldResolveSizeForNativeArray() throws LHVarSubError {
         ArrayList<VariableValueModel> items = new ArrayList<>();
         items.add(new VariableValueModel(10L));
@@ -391,6 +409,17 @@ public class VariableValueModelTest {
                         .getArrayType()
                         .getPrimitiveType())
                 .isEqualTo(VariableType.INT);
+    }
+
+    @Test
+    void shouldTruncateSumWhenAddingDoubleToNegativeInt() throws LHVarSubError {
+        VariableValueModel lhs = new VariableValueModel(-5L);
+        VariableValueModel rhs = new VariableValueModel(2.5);
+
+        VariableValueModel result = lhs.add(rhs);
+
+        assertThat(result.getTypeDefinition().getPrimitiveType()).isEqualTo(VariableType.INT);
+        assertThat(result.getIntVal()).isEqualTo(-2L);
     }
 
     void shouldPowIntByInt() throws LHVarSubError {

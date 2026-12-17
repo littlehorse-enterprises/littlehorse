@@ -4,7 +4,7 @@ For documentation on how to use this library, please go to [the LittleHorse webs
 
 ### Dependencies
 
-Install Go 1.25 or newer.
+Install Go 1.26 or newer.
 
 Install the Go protobuf compilers as follows:
 

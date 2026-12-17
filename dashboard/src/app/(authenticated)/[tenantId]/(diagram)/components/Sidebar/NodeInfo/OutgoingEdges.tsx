@@ -2,10 +2,13 @@ import { Node } from 'littlehorse-client/proto'
 import { ChevronDown, ChevronUp, ScanIcon, SplitIcon } from 'lucide-react'
 import { FC, useState } from 'react'
 import { useDiagram } from '../../../hooks/useDiagram'
+import type { HandlerChildData } from '../../ExceptionHandlers/exceptionHandlers'
 import { Mutations } from './Mutations'
 
 export const OutgoingEdges: FC<Pick<Node, 'outgoingEdges'>> = ({ outgoingEdges }) => {
-  const { setNodes, nodes } = useDiagram()
+  const { setNodes, nodes, selectedNode } = useDiagram()
+  // A node inside an inlined handler links to its sink in the same handler, whose diagram id carries the group.
+  const groupId = (selectedNode?.data as Partial<HandlerChildData> | undefined)?.groupId
   const [open, setOpen] = useState(true)
   if (outgoingEdges.length === 0) return
 
@@ -14,7 +17,7 @@ export const OutgoingEdges: FC<Pick<Node, 'outgoingEdges'>> = ({ outgoingEdges }
   const outgoingEdgeClickHandler = (sinkNodeName: string) => {
     const updated = nodes.map(node => ({
       ...node,
-      selected: node.id === sinkNodeName,
+      selected: node.id === (groupId ? `${groupId}/${sinkNodeName}` : sinkNodeName),
     }))
     setNodes(updated)
   }

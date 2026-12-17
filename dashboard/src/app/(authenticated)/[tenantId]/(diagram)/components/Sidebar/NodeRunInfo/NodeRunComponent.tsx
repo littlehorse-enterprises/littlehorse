@@ -43,7 +43,7 @@ export const NodeRunComponent: FC<{ nodeRunIndex: number }> = ({ nodeRunIndex })
   if (nodeType.oneofKind === 'throwEvent') return <ThrowEventNodeRun node={nodeType.throwEvent} />
   if (nodeType.oneofKind === 'runChildWf') return <ChildWFNodeRun node={nodeType.runChildWf} />
   if (nodeType.oneofKind === 'waitForChildWf') return <WaitForChildWfNodeRun node={nodeType.waitForChildWf} />
-  if (nodeType.oneofKind === 'exit') return <ExitNodeRun />
+  if (nodeType.oneofKind === 'exit') return <ExitNodeRun threadRunNumber={nodeRun.id?.threadRunNumber} />
 
   return (
     <div className="mt-2 flex justify-center">

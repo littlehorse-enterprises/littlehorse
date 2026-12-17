@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.google.gson.Gson;
 import io.littlehorse.common.LHServerConfig;
+import io.littlehorse.common.util.LHProducer;
 import io.littlehorse.server.monitoring.health.InProgressRestoration;
 import io.littlehorse.server.monitoring.health.ServerHealthState;
 import io.littlehorse.server.monitoring.http.ContentType;
@@ -24,11 +25,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.KafkaStreams.State;
 import org.apache.kafka.streams.processor.StandbyUpdateListener;
 import org.apache.kafka.streams.processor.TaskId;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -58,6 +61,8 @@ class HealthServiceTest {
         when(config.getServerMetricLevel()).thenReturn("INFO");
         when(config.getStateDirectory()).thenReturn(System.getProperty("java.io.tmpdir"));
         when(config.getLHInstanceName()).thenReturn("test-instance");
+        when(config.getCommandProducer()).thenReturn(new LHProducer(new MockProducer<>()));
+        when(config.getTaskClaimProducer()).thenReturn(new LHProducer(new MockProducer<>()));
         when(config.partitionsByTopic()).thenReturn(Map.of("test-cluster-core-store-changelog", 10, "test-topic", 10));
         when(config.getPrometheusExporterPath()).thenReturn("/metrics");
         when(config.getLivenessPath()).thenReturn("/liveness");
@@ -98,6 +103,11 @@ class HealthServiceTest {
                 metadataCache,
                 internalComms,
                 commandProcessorMetrics);
+    }
+
+    @AfterEach
+    void cleanup() {
+        healthService.close();
     }
 
     @Nested

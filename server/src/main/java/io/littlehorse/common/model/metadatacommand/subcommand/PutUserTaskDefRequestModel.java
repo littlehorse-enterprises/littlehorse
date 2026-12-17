@@ -5,8 +5,12 @@ import io.grpc.Status;
 import io.littlehorse.common.LHConstants;
 import io.littlehorse.common.LHSerializable;
 import io.littlehorse.common.exceptions.LHApiException;
+import io.littlehorse.common.model.getable.global.formdef.FormDefModel;
+import io.littlehorse.common.model.getable.global.formdef.FormDefReferenceModel;
+import io.littlehorse.common.model.getable.global.structdef.StructDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.node.subnode.usertasks.UserTaskDefModel;
 import io.littlehorse.common.model.getable.global.wfspec.node.subnode.usertasks.UserTaskFieldModel;
+import io.littlehorse.common.model.getable.objectId.StructDefIdModel;
 import io.littlehorse.common.model.getable.objectId.UserTaskDefIdModel;
 import io.littlehorse.common.model.metadatacommand.MetadataSubCommand;
 import io.littlehorse.common.util.LHUtil;
@@ -26,6 +30,8 @@ public class PutUserTaskDefRequestModel extends MetadataSubCommand<PutUserTaskDe
     public String name;
     public String description;
     public List<UserTaskFieldModel> fields;
+    private StructDefIdModel resultStructDefId;
+    private FormDefReferenceModel formDef;
 
     public PutUserTaskDefRequestModel() {
         fields = new ArrayList<>();
@@ -40,6 +46,10 @@ public class PutUserTaskDefRequestModel extends MetadataSubCommand<PutUserTaskDe
         if (description != null) {
             out.setDescription(description);
         }
+        if (resultStructDefId != null) {
+            out.setResultStructDefId(resultStructDefId.toProto());
+        }
+        if (formDef != null) out.setFormDef(formDef.toProto());
         for (UserTaskFieldModel f : fields) {
             out.addFields(f.toProto());
         }
@@ -51,6 +61,12 @@ public class PutUserTaskDefRequestModel extends MetadataSubCommand<PutUserTaskDe
         PutUserTaskDefRequest p = (PutUserTaskDefRequest) proto;
         name = p.getName();
         if (p.hasDescription()) description = p.getDescription();
+        if (p.hasResultStructDefId()) {
+            resultStructDefId = StructDefIdModel.fromProto(p.getResultStructDefId(), context);
+        }
+        if (p.hasFormDef()) {
+            formDef = LHSerializable.fromProto(p.getFormDef(), FormDefReferenceModel.class, context);
+        }
         for (UserTaskField utfpb : p.getFieldsList()) {
             fields.add(LHSerializable.fromProto(utfpb, UserTaskFieldModel.class, context));
         }
@@ -66,11 +82,23 @@ public class PutUserTaskDefRequestModel extends MetadataSubCommand<PutUserTaskDe
         if (!LHUtil.isValidLHName(name)) {
             throw new LHApiException(Status.INVALID_ARGUMENT, "UserTaskDefName must be a valid hostname");
         }
+        if (!fields.isEmpty() && resultStructDefId != null) {
+            throw new LHApiException(
+                    Status.INVALID_ARGUMENT, "UserTaskDef cannot define both fields and result_struct_def_id");
+        }
+        StructDefModel resultStructDef = resultStructDefId == null ? null : metadataManager.get(resultStructDefId);
+        if (resultStructDefId != null && resultStructDef == null) {
+            throw new LHApiException(
+                    Status.INVALID_ARGUMENT, "StructDef %s does not exist".formatted(resultStructDefId));
+        }
+        if (formDef != null) validateFormDef(context);
 
         UserTaskDefModel spec = new UserTaskDefModel();
         spec.name = name;
         spec.description = description;
         spec.fields = fields;
+        spec.setResultStructDefId(resultStructDefId);
+        spec.setFormDef(formDef);
         spec.createdAt = new Date();
 
         UserTaskDefModel oldVersion =
@@ -86,6 +114,26 @@ public class PutUserTaskDefRequestModel extends MetadataSubCommand<PutUserTaskDe
         metadataManager.put(spec);
 
         return spec.toProto().build();
+    }
+
+    private void validateFormDef(MetadataProcessorContext context) {
+        if (resultStructDefId == null) {
+            throw new LHApiException(Status.INVALID_ARGUMENT, "A FormDef requires result_struct_def_id");
+        }
+        FormDefModel resolved = context.service().getFormDef(formDef);
+        if (resolved == null) {
+            throw new LHApiException(Status.INVALID_ARGUMENT, "FormDef %s does not exist".formatted(formDef.getName()));
+        }
+        // Versions may differ: the UserTaskDef sets a minimum StructDef version, the FormDef an exact one.
+        if (!resolved.getResultStructDefId().getName().equals(resultStructDefId.getName())) {
+            throw new LHApiException(
+                    Status.INVALID_ARGUMENT,
+                    "FormDef %s describes StructDef %s, not %s"
+                            .formatted(
+                                    formDef.getName(),
+                                    resolved.getResultStructDefId().getName(),
+                                    resultStructDefId.getName()));
+        }
     }
 
     public String getPartitionKey() {

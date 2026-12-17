@@ -26,6 +26,7 @@ import io.littlehorse.server.monitoring.metrics.CommandProcessorMetrics;
 import io.littlehorse.server.streams.ServerTopology;
 import io.littlehorse.server.streams.storeinternals.MetadataManager;
 import io.littlehorse.server.streams.stores.ClusterScopedStore;
+import io.littlehorse.server.streams.stores.CountedTagBuffers;
 import io.littlehorse.server.streams.stores.TenantScopedStore;
 import io.littlehorse.server.streams.taskqueue.TaskQueueManager;
 import io.littlehorse.server.streams.topology.core.BackgroundContext;
@@ -83,6 +84,7 @@ public abstract class AbstractCommandProcessorTest {
     final void setUpCommandProcessor() {
         coreStore = createStore(ServerTopology.CORE_STORE);
         globalStore = createStore(ServerTopology.GLOBAL_METADATA_STORE);
+        when(server.getCountedTagBuffers()).thenReturn(new CountedTagBuffers());
         when(config.getProducerMaxRequestSize()).thenReturn(Integer.MAX_VALUE);
         when(config.getActiveThreadRunsPerWfRun()).thenReturn(65);
         when(config.getCoreCmdTopicName()).thenReturn("test-core-command");

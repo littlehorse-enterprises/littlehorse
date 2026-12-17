@@ -402,6 +402,15 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
     public void updateViaLhPath(
             LHPathModel path, Map<Selector, VariableValueModel> resolvedMapKeys, VariableValueModel value)
             throws LHVarSubError {
+        updateViaLhPath(path, resolvedMapKeys, value, false);
+    }
+
+    public void updateViaLhPath(
+            LHPathModel path,
+            Map<Selector, VariableValueModel> resolvedMapKeys,
+            VariableValueModel value,
+            boolean unsetAlternative)
+            throws LHVarSubError {
         List<Selector> selectors = path.getPath();
         if (selectors.isEmpty()) {
             throw new LHVarSubError(null, "Empty LHPath on LHS mutation");
@@ -415,7 +424,12 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             }
         }
 
-        target.setAtSelector(selectors.get(selectors.size() - 1), resolvedMapKeys, value);
+        Selector last = selectors.get(selectors.size() - 1);
+        if (unsetAlternative && target.valueType == ValueCase.STRUCT && value.isNull()) {
+            target.struct.getInlineStruct().getFields().remove(last.getKey());
+        } else {
+            target.setAtSelector(last, resolvedMapKeys, value);
+        }
     }
 
     private VariableValueModel getSingleStep(Selector selector, Map<Selector, VariableValueModel> resolvedMapKeys)
@@ -635,8 +649,8 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             throw new LHVarSubError(null, "Cannot add by null");
         }
         if (getTypeDefinition().getPrimitiveType() == VariableType.INT) {
-            if (getTypeDefinition().getPrimitiveType() == VariableType.DOUBLE) {
-                return new VariableValueModel(asDouble().doubleVal + rhs.asDouble().doubleVal);
+            if (rhs.getTypeDefinition().getPrimitiveType() == VariableType.DOUBLE) {
+                return new VariableValueModel((long) (asDouble().doubleVal + rhs.asDouble().doubleVal));
             }
             return new VariableValueModel(asInt().intVal + rhs.asInt().intVal);
         } else if (getTypeDefinition().getPrimitiveType() == VariableType.DOUBLE) {
@@ -927,21 +941,13 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         switch (getValueType()) {
             case JSON_ARR: {
                 List<Object> lhsList = asArr().jsonArrVal;
-                Long longIdx = other.asInt().intVal;
-                if (longIdx == null) {
-                    throw new LHVarSubError(null, "Tried to remove null index");
-                }
-                int idx = longIdx.intValue();
+                int idx = other.asInt32Exact();
                 lhsList.remove(idx);
                 return new VariableValueModel(lhsList);
             }
             case ARRAY: {
                 ArrayModel arr = this.array;
-                Long longIdx = other.asInt().intVal;
-                if (longIdx == null) {
-                    throw new LHVarSubError(null, "Tried to remove null index");
-                }
-                int idx = longIdx.intValue();
+                int idx = other.asInt32Exact();
                 try {
                     ArrayList<VariableValueModel> newItems = new ArrayList<>();
                     if (arr.getItems() != null) {
@@ -1192,6 +1198,18 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
         throw new LHVarSubError(null, "Cant convert " + getTypeDefinition() + " to INT");
     }
 
+    public int asInt32Exact() throws LHVarSubError {
+        Long value = asInt().intVal;
+        if (value == null) {
+            throw new LHVarSubError(null, "Cannot convert null to int");
+        }
+        try {
+            return Math.toIntExact(value);
+        } catch (ArithmeticException ex) {
+            throw new LHVarSubError(ex, "Integer out of range: " + value);
+        }
+    }
+
     public VariableValueModel asDouble() throws LHVarSubError {
         if (getTypeDefinition().getPrimitiveType() == VariableType.INT) {
             return new VariableValueModel(Double.valueOf(intVal));
@@ -1403,6 +1421,7 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             case STRUCT:
             case ARRAY:
             case MAP:
+            case ENUM:
             case VALUE_NOT_SET:
                 valuePair = null;
         }

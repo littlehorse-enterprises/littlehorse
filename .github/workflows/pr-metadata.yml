@@ -1,0 +1,47 @@
+name: PR metadata
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+concurrency:
+  group: pr-metadata-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: PR metadata
+    runs-on: ubuntu-24.04
+    steps:
+      # The queue needs this check on the group SHA. Each PR is checked before admission.
+      - name: Validate title and description
+        if: github.event_name == 'pull_request'
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import sys
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              pr = json.load(event)["pull_request"]
+
+          limit = 500
+          title = pr["title"]
+          body = (pr["body"] or "").replace("\r\n", "\n")
+          valid_title = re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*(?:\([^()\r\n]+\))?!?: \S[^\r\n]*", title)
+          if not valid_title:
+              print("::error::Use a Conventional Commits title, e.g. feat(server): add retry support.")
+          if len(body) > limit:
+              print(f"::error::The PR description has {len(body)} characters (maximum {limit}). Move extra details to a comment.")
+          template_note = re.search(r"<!--\s*Replace this note with a (?:short )?squash commit body\b", body)
+          if template_note:
+              print("::error::Remove the template note from the PR description. You can leave the description empty.")
+          sys.exit(0 if valid_title and len(body) <= limit and not template_note else 1)
+      - name: Report merge queue check
+        if: github.event_name == 'merge_group'
+        run: echo "PR metadata is validated on the individual pull requests."

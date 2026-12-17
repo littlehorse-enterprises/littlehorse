@@ -8,6 +8,7 @@ import { wfRunIdToPath } from '@/app/utils'
 import { Separator } from '@/components/ui/separator'
 import { useWhoAmI } from '@/contexts/WhoAmIContext'
 import { FC, useCallback, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { ChildWorkflows } from './ChildWorkflows'
 import { Details } from './Details'
@@ -16,9 +17,12 @@ import { Variables } from './Variables'
 export const WfRun: FC<WfRunResponse> = wfRunData => {
   const { tenantId } = useWhoAmI()
   const wfRunId = wfRunData.wfRun.id
-  const swrKey = wfRunId ? `wfRun/${tenantId}/${wfRunIdToPath(wfRunId)}` : null
+  const searchParams = useSearchParams()
+  const selectedNumber = searchParams.get('threadRunNumber')
+  const threadRunNumber = selectedNumber === null ? undefined : Number(selectedNumber)
+  const swrKey = wfRunId ? `wfRun/${tenantId}/${wfRunIdToPath(wfRunId)}/${selectedNumber ?? 'entrypoint'}` : null
 
-  const { data } = useSWR(swrKey, async () => await getWfRun({ wfRunId: wfRunId!, tenantId }), {
+  const { data } = useSWR(swrKey, async () => await getWfRun({ wfRunId: wfRunId!, tenantId, threadRunNumber }), {
     fallbackData: wfRunData,
   })
   const { wfSpec, wfRun, variables, variablesTooLarge } = data ?? wfRunData
@@ -65,6 +69,7 @@ export const WfRun: FC<WfRunResponse> = wfRunData => {
         definitionId={wfSpecUrl ?? `inline/${wfRunIdToPath(wfRunId)}`}
         wfRun={wfRun}
         onThreadChange={onThreadChange}
+        variables={variables}
       />
 
       {wfRun.id && (

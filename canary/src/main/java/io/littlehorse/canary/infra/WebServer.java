@@ -1,24 +1,22 @@
 package io.littlehorse.canary.infra;
 
 import io.javalin.Javalin;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class WebServer {
 
     private final int webPort;
-    private final Javalin server;
-    private final WebServiceRegistry webServiceRegistry;
+    private final List<WebServiceBinder> services = new ArrayList<>();
 
     public WebServer(final int webPort) {
         this.webPort = webPort;
-        this.server = Javalin.create();
-        this.webServiceRegistry = new WebServiceRegistry(server);
-        ShutdownHook.add("Web Server", server::stop);
     }
 
     public void addService(final WebServiceBinder service) {
-        service.bindTo(webServiceRegistry);
+        services.add(service);
     }
 
     public void addServices(final WebServiceBinder... services) {
@@ -28,6 +26,11 @@ public class WebServer {
     }
 
     public void start() {
+        final Javalin server = Javalin.create(config -> {
+            final WebServiceRegistry registry = new WebServiceRegistry(config.routes);
+            services.forEach(service -> service.bindTo(registry));
+        });
+        ShutdownHook.add("Web Server", server::stop);
         server.start(webPort);
         log.info("Web Server Started");
     }

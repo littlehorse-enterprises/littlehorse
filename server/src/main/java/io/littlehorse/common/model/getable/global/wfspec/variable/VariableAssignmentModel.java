@@ -195,7 +195,7 @@ public class VariableAssignmentModel extends LHSerializable<VariableAssignment> 
             out.addAll(structBuilder.getRequiredNodeNames());
         }
         if (rhsSourceType == SourceCase.SIZE_OF) {
-            out.addAll(sizeOf.getOperand().getRequiredWfRunVarNames());
+            out.addAll(sizeOf.getOperand().getRequiredNodeNames());
         }
         if (rhsSourceType == SourceCase.MAP_BUILDER) {
             out.addAll(mapBuilder.getRequiredNodeNames());

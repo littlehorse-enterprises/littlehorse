@@ -1,5 +1,6 @@
 plugins {
     id "io.github.gradle-nexus.publish-plugin" version "2.0.0"
+    id 'org.owasp.dependencycheck' version '13.0.0'
 }
 
 allprojects {
@@ -9,6 +10,25 @@ allprojects {
 
 tasks.register('version') {
     println "${version}"
+}
+
+dependencyCheck {
+    nvd.datafeedUrl.set(
+            'https://dependency-check.github.io/DependencyCheck_Builder/nvd_cache/nvdcve-{0}.json.gz'
+    )
+
+    // Scan resolved Gradle dependencies without additional resource or package files.
+    scanSet = []
+
+    analyzers.assemblyEnabled.set(false)
+    analyzers.nodePackage.enabled.set(false)
+    analyzers.nodeAudit.enabled.set(false)
+    analyzers.nodeAudit.yarnEnabled.set(false)
+    analyzers.nodeAudit.pnpmEnabled.set(false)
+    analyzers.retirejs.enabled.set(false)
+    analyzers.ossIndex.password.set(
+        providers.environmentVariable('SONATYPE_GUIDE_TOKEN')
+    )
 }
 
 nexusPublishing {

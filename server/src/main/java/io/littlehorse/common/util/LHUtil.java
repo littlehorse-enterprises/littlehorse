@@ -294,6 +294,7 @@ public class LHUtil {
         } else if (left instanceof Map) {
             Map<String, Object> rMap = (Map<String, Object>) right;
             Map<String, Object> lMap = (Map<String, Object>) left;
+            if (!lMap.keySet().equals(rMap.keySet())) return false;
 
             for (Map.Entry<String, Object> e : rMap.entrySet()) {
                 if (!deepEquals(e.getValue(), lMap.get(e.getKey()))) {

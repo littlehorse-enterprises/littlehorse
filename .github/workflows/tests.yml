@@ -3,13 +3,12 @@ run-name: Tests
 on:
   workflow_dispatch:
   pull_request:
-  push:
-    branches:
-      - master
+  merge_group:
+    types: [checks_requested]
 jobs:
   tests-sdk-java:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         java-version: ["17", "21", "24"]
@@ -31,10 +30,10 @@ jobs:
 
   tests-sdk-go:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
-        go-version: ["1.25", "1.26"]
+        go-version: ["1.26", "1.27"]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -45,14 +44,19 @@ jobs:
           go-version: ${{ matrix.go-version }}
 
       - name: Validate Formatting
+        if: ${{ matrix.go-version == '1.26' }}
         run: if [ "$(gofmt -s -l . | wc -l)" -gt 0 ]; then exit 1 ; fi
 
       - name: Tests
         run: go test ./sdk-go/...
 
+      - name: lhctl Tests
+        working-directory: ./lhctl
+        run: go test ./...
+
   tests-sdk-js:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         node-version: ["22", "24"]
@@ -91,7 +95,7 @@ jobs:
     # anyone's merge until teams opt in.
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -139,8 +143,8 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-        os: ["ubuntu-latest", "windows-latest"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        os: ["ubuntu-24.04", "windows-latest"]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -172,7 +176,7 @@ jobs:
 
   tests-canary:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -188,7 +192,7 @@ jobs:
 
   tests-server-unit:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -207,7 +211,7 @@ jobs:
 
   tests-server-e2e:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -223,7 +227,7 @@ jobs:
 
   tests-server-e2e-slow:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -239,7 +243,7 @@ jobs:
 
   tests-test-utils:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         java-version: ["17", "21", "24"]
@@ -261,7 +265,7 @@ jobs:
 
   tests-test-utils-container:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         java-version: ["17", "21", "24"]
@@ -283,7 +287,7 @@ jobs:
 
   tests-dashboard:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -322,15 +326,34 @@ jobs:
 
   tests-sdk-dotnet:
     if: ${{ !contains(github.event.head_commit.message, '[skip test]') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      PACKAGE_VERSION: 1.4.0-ci.${{ github.run_id }}.${{ github.run_attempt }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Setup Dotnet
+      - name: Install release SDK
+        id: dotnet10
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "6"
-      - name: Build Project
-        run: dotnet build sdk-dotnet/LittleHorse.Sdk/LittleHorse.Sdk.csproj
-      - name: Test Dotnet
-        run: dotnet test sdk-dotnet/LittleHorse.Sdk.Tests
+          dotnet-version: "10.0.x"
+      - name: Pack the SDK
+        run: |
+          dotnet new globaljson --sdk-version "${{ steps.dotnet10.outputs.dotnet-version }}"
+          dotnet pack sdk-dotnet/LittleHorse.Sdk -c Release -p:PackageVersion="$PACKAGE_VERSION" -o "$RUNNER_TEMP/packages"
+      - name: Build examples on .NET 10
+        run: |
+          for project in examples/dotnet/*/*.csproj; do
+            dotnet build "$project" -c Release
+          done
+      - name: Install test SDK
+        id: dotnet11
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "11.0.x"
+      - name: Test the release package on .NET 10 and 11
+        run: |
+          dotnet new globaljson --force --sdk-version "${{ steps.dotnet11.outputs.dotnet-version }}"
+          dotnet test sdk-dotnet/LittleHorse.Sdk.Tests -c Release \
+            -p:SdkPackageVersion="$PACKAGE_VERSION" \
+            -p:RestoreAdditionalProjectSources="$RUNNER_TEMP/packages"

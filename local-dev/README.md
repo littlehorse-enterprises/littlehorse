@@ -67,7 +67,7 @@ This repository requires the following system dependencies:
     - This needs to be put somewhere in your `PATH`.
 - `pre-commit` (this is a dev dependency)
 - `python` and [poetry](https://python-poetry.org/).
-    - [sdk-python](sdk-python): >= 3.9
+    - [sdk-python](sdk-python): >= 3.11, < 3.16
 - `nvm` and Node 24 LTS (run `nvm install && nvm use` from the repository root).
 
 ### Setup Pre-commit
@@ -196,6 +196,8 @@ Run keycloak and creates clients:
 ./local-dev/setup.sh --keycloak
 ```
 
+Keycloak listens on `http://localhost:8888` and `https://localhost:8443`. The HTTPS port uses the certificates from `./local-dev/issue-certificates.sh`, which `setup.sh` creates if they don't exist.
+
 Clients:
 
 | Client Id | Client Secret                    | Description                                                      |
@@ -204,7 +206,7 @@ Clients:
 | worker    | 40317ab43bd34a9e93499c7ea03ad398 | For Workers to issue access tokens (Client Credentials FLow)     |
 | canary    | 8b629ff9b2684014b8c62d4da8cc371e | For LH Canary to issue access tokens (Client Credentials FLow)   |
 | dashboard | 74b897a0b5804ad3879b2117e1d51015 | For LH Dasboard to issue access tokens (Client Credentials FLow) |
-| lhctl     | N/A                              | For lhctl to issue access tokens (Authorization Code Flow)       |
+| lhctl     | N/A                              | For lhctl to issue access tokens (Authorization Code Flow, PKCE required) |
 
 Run the server:
 
@@ -213,6 +215,14 @@ Run the server:
 ```
 
 > Check file [oauth.config](configs/oauth.config)
+
+To test clients against Keycloak over HTTPS, run the server with [oauth-https.config](configs/oauth-https.config). Keycloak only accepts a token when it's introspected through the same URL that issued it, so the server calls Keycloak over HTTPS too, trusting the local CA through `LHS_OAUTH_CA_CERT`:
+
+```
+./local-dev/do-server.sh oauth-https
+```
+
+Clients then use the `https://localhost:8443` URLs and set `LHC_OAUTH_CA_CERT` to `local-dev/certs/ca/ca.crt`, as shown in the config file. `LHC_OAUTH_CA_CERT` is supported by `lhctl` and every SDK.
 
 Open Keycloak:
 
@@ -275,6 +285,9 @@ lhctl whoami
 ```
 
 ## Building Locally
+
+For instructions on scanning JVM dependencies for known vulnerabilities, see
+[Running dependency security scans locally](dependencies/SECURITY.md).
 
 ### Building the Docker Images
 
@@ -354,3 +367,13 @@ Certain *types* of commits correlate to semantic versioning updates:
 - a commit with the footer `BREAKING CHANGE:` or a `!` after the type/scope
 
 You should reference the Conventional Commits v1.0.0 [website](https://www.conventionalcommits.org/en/v1.0.0/) for additional *types*, detailed specification rules, examples, and FAQs about the practice before making a pull request.
+
+### PR titles and descriptions on GitHub
+
+GitHub uses the PR title as the squash commit subject and the description as its body. Remove the template note and keep the description to **500 characters or fewer**, including Markdown and line breaks. If the title says enough, you can leave the description empty. Put detailed rationale, test output, and screenshots in PR comments.
+
+For example, a PR titled `fix(server): preserve retry state on restart` could have this description:
+
+> Persist the attempt count before scheduling the next retry so a server restart cannot reset the retry budget.
+
+The **PR metadata** check runs when you open the PR or edit its title or description.

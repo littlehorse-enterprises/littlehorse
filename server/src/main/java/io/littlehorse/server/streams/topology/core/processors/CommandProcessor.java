@@ -56,7 +56,7 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
     private final AsyncWaiters asyncWaiters;
 
     private final PartitionLocalBuffer<PartitionMetricWindowModel> metricWindows;
-    private final PartitionLocalBuffer<PartitionCountedTagModel> countedTags;
+    private PartitionLocalBuffer<PartitionCountedTagModel> countedTags;
     private PartitionDrainScheduler partitionDrain;
 
     private final LHProcessingExceptionHandler exceptionHandler;
@@ -111,15 +111,12 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
         this.exceptionHandler = new LHProcessingExceptionHandler(server, asyncWaiters);
         this.asyncWaiters = asyncWaiters;
         this.metricWindows = new PartitionLocalBuffer<>();
-        this.countedTags = new PartitionLocalBuffer<>();
     }
 
     @Override
     public void init(final ProcessorContext<String, CommandProcessorOutput> ctx) {
         log.info("Starting the init() process on partition {}", ctx.taskId().partition());
-        this.ctx = ctx;
-        this.nativeStore = ctx.getStateStore(ServerTopology.CORE_STORE);
-        this.globalStore = ctx.getStateStore(ServerTopology.GLOBAL_METADATA_STORE);
+        initStores(ctx);
         this.metricsCatchUpJob = new PartitionMetricsCatchUpJob(config);
         this.bulkJobScanJob = new BulkJobScanJob(config);
         this.timerScanJob = new TimerScanJob(timerCursor, config);
@@ -139,6 +136,13 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
         ctx.schedule(PUNCTUATION_TICK, PunctuationType.WALL_CLOCK_TIME, this::punctuate);
 
         log.info("Completed the init() process on partition {}", ctx.taskId().partition());
+    }
+
+    protected final void initStores(ProcessorContext<String, CommandProcessorOutput> ctx) {
+        this.ctx = ctx;
+        this.nativeStore = ctx.getStateStore(ServerTopology.CORE_STORE);
+        this.globalStore = ctx.getStateStore(ServerTopology.GLOBAL_METADATA_STORE);
+        this.countedTags = server.getCountedTagBuffers().acquire(ctx.taskId());
     }
 
     /**
@@ -250,18 +254,25 @@ public class CommandProcessor implements Processor<String, Command, String, Comm
 
     @Override
     public void close() {
-        if (backgroundScheduler != null) {
-            backgroundScheduler.close();
-            backgroundScheduler = null;
+        try {
+            if (backgroundScheduler != null) {
+                backgroundScheduler.close();
+                backgroundScheduler = null;
+            }
+            if (bulkJobScanJob != null) {
+                bulkJobScanJob.flushPendingReports(ctx::forward);
+            }
+            if (partitionIsClaimed) {
+                this.partitionDrain.reset();
+            }
+            this.partitionIsClaimed = false;
+            server.drainPartitionTaskQueue(ctx.taskId());
+        } finally {
+            if (countedTags != null) {
+                server.getCountedTagBuffers().release(ctx.taskId(), countedTags);
+                countedTags = null;
+            }
         }
-        if (bulkJobScanJob != null) {
-            bulkJobScanJob.flushPendingReports(ctx::forward);
-        }
-        if (partitionIsClaimed) {
-            this.partitionDrain.reset();
-        }
-        this.partitionIsClaimed = false;
-        server.drainPartitionTaskQueue(ctx.taskId());
     }
 
     /**

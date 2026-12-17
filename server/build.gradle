@@ -1,7 +1,8 @@
 plugins {
     id 'application'
-    id "com.gradleup.shadow" version "9.1.0"
-    id 'java'
+    id 'java-library'
+    // Load ShadowJar for release-only fatJar tasks without changing assemble or Maven publications.
+    id "com.gradleup.shadow" version "9.1.0" apply false
     id 'maven-publish'
     id 'signing'
     id 'com.diffplug.spotless'
@@ -112,7 +113,7 @@ dependencies {
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')
 
     // Test tools
-    testImplementation 'org.assertj:assertj-core:3.24.2'
+    testImplementation "org.assertj:assertj-core:${assertjVersion}"
     testImplementation 'org.junit-pioneer:junit-pioneer:2.0.0'
     testImplementation "org.mockito:mockito-core:${mockitoVersion}"
     testImplementation "org.mockito:mockito-junit-jupiter:${mockitoVersion}"
@@ -121,23 +122,43 @@ dependencies {
 
     // Logging
     implementation "org.slf4j:slf4j-api:${slf4jVersion}"
-    implementation 'org.apache.logging.log4j:log4j-slf4j2-impl:2.20.0'
+    implementation "org.apache.logging.log4j:log4j-slf4j2-impl:${log4jVersion}"
+
+    // SpotBugs 4.9.8 (the latest release) brings log4j 2.25.2, asm 9.9 and bcel 6.11.0, which have known CVEs.
+    constraints {
+        spotbugs("org.apache.logging.log4j:log4j-api:${log4jVersion}")
+        spotbugs("org.apache.logging.log4j:log4j-core:${log4jVersion}")
+        ['asm', 'asm-analysis', 'asm-commons', 'asm-tree', 'asm-util'].each {
+            spotbugs("org.ow2.asm:${it}:${asmVersion}")
+        }
+        spotbugs("org.apache.bcel:bcel:${bcelVersion}")
+    }
 
     // Stuff for Kafka
     implementation "org.apache.kafka:kafka-clients:${kafkaVersion}"
     implementation "org.apache.kafka:kafka-streams:${kafkaVersion}"
+    implementation platform("com.fasterxml.jackson:jackson-bom:${jacksonVersion}")
     testImplementation "org.apache.kafka:kafka-streams-test-utils:${kafkaVersion}"
+
+    constraints {
+        implementation("org.xerial.snappy:snappy-java:${snappyVersion}") {
+            because 'kafka 4.4.0 brings snappy-java 1.1.10.7, which has known CVEs'
+        }
+        implementation("at.yawk.lz4:lz4-java:${lz4Version}") {
+            because 'kafka 4.4.0 brings lz4-java 1.11.2, which has known CVEs'
+        }
+    }
 
     // Auth
     implementation "com.nimbusds:oauth2-oidc-sdk:${nimbusVersion}"
 
     // Utils
-    implementation 'org.apache.commons:commons-lang3:3.12.0'
+    implementation "org.apache.commons:commons-lang3:${commonsLang3Version}"
     implementation "commons-io:commons-io:${commonsioVersion}"
     implementation "com.google.guava:guava:${guavaVersion}"
 
     // gRPC and Protobuf now included in lh-sdk
-    implementation project(':sdk-java')
+    api project(':sdk-java')
 
     // Prometheus
     implementation "io.micrometer:micrometer-registry-prometheus:${micrometerVersion}"
@@ -166,6 +187,25 @@ application {
     mainClass = 'io.littlehorse.App'
     executableDir = 'server'
     applicationDefaultJvmArgs = defaultJvmArgs
+}
+
+tasks.register('fatJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveBaseName = 'littlehorse-server'
+    archiveClassifier = 'all'
+    from sourceSets.main.output
+    configurations = [project.configurations.runtimeClasspath]
+    exclude 'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+            'module-info.class', 'META-INF/versions/**/module-info.class'
+    filesMatching('META-INF/services/**') {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    mergeServiceFiles()
+    manifest {
+        attributes(
+                'Main-Class': application.mainClass.get(),
+                'JVM-Args': defaultJvmArgs.join(' ')
+        )
+    }
 }
 
 // Enable optional EXTRA_CLASSPATH support in generated start scripts (Unix & Windows)
@@ -269,16 +309,6 @@ task testJar(type: Jar) {
         configurations.testRuntimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
     }
     duplicatesStrategy(DuplicatesStrategy.INCLUDE)
-}
-
-shadowJar {
-    mergeServiceFiles()
-    manifest {
-        attributes(
-            'Main-Class': 'io.littlehorse.App',
-            'JVM-Args': defaultJvmArgs.join(' ')
-        )
-    }
 }
 
 task staticVersion {
