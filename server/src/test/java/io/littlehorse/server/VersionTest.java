@@ -1,10 +1,22 @@
 package io.littlehorse.server;
 
 import io.littlehorse.sdk.common.proto.LittleHorseVersion;
+import java.util.stream.IntStream;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 public class VersionTest {
+    @Test
+    void shouldReuseParsedVersionAcrossConcurrentCalls() {
+        LittleHorseVersion expected = Version.getCurrentServerVersion();
+        var versions = IntStream.range(0, 1_000)
+                .parallel()
+                .mapToObj(i -> Version.getCurrentServerVersion())
+                .toList();
+
+        versions.forEach(version -> Assertions.assertThat(version).isSameAs(expected));
+    }
+
     @Test
     void testDevelopmentVersion() {
 

@@ -5,11 +5,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Version {
-    private static final Pattern pattern = Pattern.compile(
-            "(?<major>0|[1-9]\\d*)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?(?:-(?<prerelease>[a-zA-Z0-9]+))?");
-    private static final Matcher matcher = pattern.matcher(io.littlehorse.server.ServerVersion.VERSION);
+    private static final LittleHorseVersion CURRENT_SERVER_VERSION = parseServerVersion();
 
     public static LittleHorseVersion getCurrentServerVersion() {
+        return CURRENT_SERVER_VERSION;
+    }
+
+    private static LittleHorseVersion parseServerVersion() {
+        Pattern pattern = Pattern.compile(
+                "(?<major>0|[1-9]\\d*)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?(?:-(?<prerelease>[a-zA-Z0-9]+))?");
+        Matcher matcher = pattern.matcher(ServerVersion.VERSION);
         if (matcher.matches()) {
             LittleHorseVersion.Builder builder = LittleHorseVersion.newBuilder()
                     .setMajorVersion(Integer.parseInt(matcher.group("major")))
