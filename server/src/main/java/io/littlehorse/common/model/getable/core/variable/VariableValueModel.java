@@ -649,8 +649,8 @@ public class VariableValueModel extends LHSerializable<VariableValue> {
             throw new LHVarSubError(null, "Cannot add by null");
         }
         if (getTypeDefinition().getPrimitiveType() == VariableType.INT) {
-            if (getTypeDefinition().getPrimitiveType() == VariableType.DOUBLE) {
-                return new VariableValueModel(asDouble().doubleVal + rhs.asDouble().doubleVal);
+            if (rhs.getTypeDefinition().getPrimitiveType() == VariableType.DOUBLE) {
+                return new VariableValueModel((long) (asDouble().doubleVal + rhs.asDouble().doubleVal));
             }
             return new VariableValueModel(asInt().intVal + rhs.asInt().intVal);
         } else if (getTypeDefinition().getPrimitiveType() == VariableType.DOUBLE) {

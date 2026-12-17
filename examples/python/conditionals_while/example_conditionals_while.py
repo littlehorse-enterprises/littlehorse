@@ -32,7 +32,7 @@ def while_body(wf: WorkflowThread) -> None:
 
 
 def entrypoint(wf: WorkflowThread) -> None:
-    donuts = wf.declare_int("number-of-donuts")
+    donuts = wf.declare_int("number-of-donuts").required()
     condition = donuts.is_greater_than(0)
     wf.do_while(condition, while_body)
 

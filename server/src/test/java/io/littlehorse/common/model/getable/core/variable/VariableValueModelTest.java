@@ -393,6 +393,17 @@ public class VariableValueModelTest {
                 .isEqualTo(VariableType.INT);
     }
 
+    @Test
+    void shouldTruncateSumWhenAddingDoubleToNegativeInt() throws LHVarSubError {
+        VariableValueModel lhs = new VariableValueModel(-5L);
+        VariableValueModel rhs = new VariableValueModel(2.5);
+
+        VariableValueModel result = lhs.add(rhs);
+
+        assertThat(result.getTypeDefinition().getPrimitiveType()).isEqualTo(VariableType.INT);
+        assertThat(result.getIntVal()).isEqualTo(-2L);
+    }
+
     void shouldPowIntByInt() throws LHVarSubError {
         VariableValueModel lhs = new VariableValueModel(2L);
         VariableValueModel rhs = new VariableValueModel(3L);
