@@ -70,8 +70,9 @@ public final class PollTaskStub implements AutoCloseable {
                 .build());
     }
 
-    public void acquireNextPermit() throws InterruptedException {
+    public void waitForAnyFreeSlot() throws InterruptedException {
         semaphore.acquire();
+        semaphore.release();
     }
 
     @Override
