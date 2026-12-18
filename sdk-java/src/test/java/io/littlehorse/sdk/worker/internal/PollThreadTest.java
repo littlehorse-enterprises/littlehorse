@@ -10,13 +10,21 @@ import io.littlehorse.sdk.common.proto.LHHostInfo;
 import io.littlehorse.sdk.common.proto.LittleHorseGrpc;
 import io.littlehorse.sdk.common.proto.PollTaskRequest;
 import io.littlehorse.sdk.common.proto.PollTaskResponse;
+import io.littlehorse.sdk.common.proto.ScheduledTask;
 import io.littlehorse.sdk.common.proto.TaskDefId;
 import io.littlehorse.sdk.worker.internal.util.VariableMapping;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 
@@ -111,6 +119,50 @@ public class PollThreadTest {
         verify(taskExecutor, never()).doTask(any(), any(), any(), any(), any());
         Awaitility.await().ignoreExceptions().until(() -> !pollThread.isRunning());
         assertThat(delegatedObserver.isCompleted()).isTrue();
+    }
+
+    @ParameterizedTest(name = "inflightTasks = {0}")
+    @ValueSource(ints = {1, 2, 10})
+    public void shouldKeepPollingForAnyInflightTasks(int inflightTasks) {
+        LHConfig concurrentConfig = mock();
+        LittleHorseGrpc.LittleHorseStub serverStub = mock();
+        ScheduledExecutorService server = Executors.newSingleThreadScheduledExecutor();
+        AtomicInteger polls = new AtomicInteger();
+        PollTaskResponse taskResponse = PollTaskResponse.newBuilder()
+                .setResult(ScheduledTask.getDefaultInstance())
+                .build();
+        when(concurrentConfig.getInflightTasks()).thenReturn(inflightTasks);
+        when(concurrentConfig.getTaskWorkerVersion()).thenReturn(taskWorkerVersion);
+        when(concurrentConfig.getAsyncStub(anyString(), anyInt())).thenReturn(serverStub);
+        when(serverStub.pollTask(any())).thenAnswer(invocation -> {
+            StreamObserver<PollTaskResponse> responseObserver = invocation.getArgument(0);
+            return new StreamObserver<PollTaskRequest>() {
+                @Override
+                public void onNext(PollTaskRequest request) {
+                    polls.incrementAndGet();
+                    // Respond asynchronously so the poll thread sees this stub as busy.
+                    server.schedule(() -> responseObserver.onNext(taskResponse), 5, TimeUnit.MILLISECONDS);
+                }
+
+                @Override
+                public void onError(Throwable t) {}
+
+                @Override
+                public void onCompleted() {}
+            };
+        });
+        PollThread concurrentPollThread = new PollThreadFactory(
+                        concurrentConfig, bootstrapStub, task, taskWorkerId, mappings, this, taskMethod, taskExecutor)
+                .create("test", LHHostInfo.newBuilder().setHost("a").setPort(1).build());
+
+        concurrentPollThread.start();
+        try {
+            Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(polls.get())
+                    .isGreaterThanOrEqualTo(100));
+        } finally {
+            concurrentPollThread.interrupt();
+            server.shutdownNow();
+        }
     }
 
     public void myTaskMethod() {}
