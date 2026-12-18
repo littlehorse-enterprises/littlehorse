@@ -10,6 +10,8 @@ import io.littlehorse.sdk.common.proto.VariableValue;
 import java.util.Collection;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LHVariableMapperTest {
 
@@ -44,6 +46,23 @@ public class LHVariableMapperTest {
     @Test
     void shouldExtractIntValue() {
         assertThat(asInt(VariableValue.newBuilder().setInt(22).build())).isEqualTo(22);
+    }
+
+    @Test
+    void shouldAcceptIntBoundaries() {
+        assertThat(asInt(VariableValue.newBuilder().setInt(Integer.MIN_VALUE).build()))
+                .isEqualTo(Integer.MIN_VALUE);
+        assertThat(asInt(VariableValue.newBuilder().setInt(Integer.MAX_VALUE).build()))
+                .isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {Integer.MIN_VALUE - 1L, Integer.MAX_VALUE + 1L})
+    void shouldRejectOverflowingIntButPreserveLong(long number) {
+        VariableValue value = VariableValue.newBuilder().setInt(number).build();
+
+        assertThat(asLong(value)).isEqualTo(number);
+        assertThatThrownBy(() -> asInt(value)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
