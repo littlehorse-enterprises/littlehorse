@@ -1,14 +1,14 @@
 # Proposal: Configuring JSON Serialization in the Java SDK
 
 - [Proposal: Configuring JSON Serialization in the Java SDK](#proposal-configuring-json-serialization-in-the-java-sdk)
-  - [Motivation](#motivation)
+  - [Background](#background)
   - [Proposed Solution](#proposed-solution)
     - [Java SDK Changes](#java-sdk-changes)
       - [`LHJsonCodec`](#lhjsoncodec)
       - [`LHConfigBuilder`](#lhconfigbuilder)
     - [Default Gson Implementation](#default-gson-implementation)
-      - [Serializing Null Fields](#serializing-null-fields)
     - [Using Jackson](#using-jackson)
+    - [Scope and Behavior](#scope-and-behavior)
     - [Converting JSON to a `VariableValue`](#converting-json-to-a-variablevalue)
     - [Type Adapters and Native Types](#type-adapters-and-native-types)
   - [Backwards Compatibility](#backwards-compatibility)
@@ -19,37 +19,45 @@
 
 Author: Jacob Snarr
 
-## Motivation
+## Background
 
-Consider a Spring Boot application that uses the same Jackson `ObjectMapper` across its REST endpoints. We've configured it to use snake case for field names, serialize dates in a specific format and omit certain fields.
+By default, the Java SDK uses a fixed internal Gson instance (`LHLibUtil.LH_GSON`) to read and write `JSON_OBJ` and `JSON_ARR` values for Java Tasks.
 
-What happens if a REST endpoint and a Task both return the same Record?
+**Users currently have no way to configure that Gson instance.**
+
+For example, consider a Task that returns a partial update to a customer's address, where omitting a field leaves it unchanged and setting it to `null` clears it.
 
 ```java
 public record AddressUpdate(String addressLine2) {}
+
+@LHTaskMethod("clear-address-line-2")
+public AddressUpdate clearAddressLine2() {
+    return new AddressUpdate(null);
+}
 ```
 
-For `new AddressUpdate("Apt 4")`, we get two different results.
+Because Gson omits `null` fields by default, the Java SDK serializes the Task's return value as `{}` instead of `{"addressLine2":null}`. Downstream Tasks have no way to distinguish an omitted field from one that was explicitly cleared.
 
-- The REST endpoint returns `{"address_line2":"Apt 4"}`.
-- The Java SDK uses its own Gson instance (`LHLibUtil.LH_GSON`) and returns `{"addressLine2":"Apt 4"}`.
+Today, users can register an `LHJsonObjAdapter<AddressUpdate>` that delegates to a Gson instance with `serializeNulls()` enabled. This lets users choose different serialization and deserialization rules for each type. If they want the same policy for every JSON payload, they can share that Gson instance across adapters, but they still have to register an adapter for each top-level type.
 
-We can register an `LHJsonObjAdapter<AddressUpdate>` that calls our `ObjectMapper`, but we'd have to register an adapter for each top-level type. We'd like to reuse the same mapper across all of our Tasks.
-
-While users migrate to [Structs](./002-move-to-strong-typing.md), many still rely on `JSON_OBJ` and `JSON_ARR` for Task inputs and outputs.
+[Proposal 002](./002-move-to-strong-typing.md) calls for deprecating `JSON_OBJ` and `JSON_ARR` in favor of `Struct`s and removing them in LittleHorse 2.0. Many users still rely on JSON payloads today.
 
 ## Proposed Solution
 
-We'll add `setJsonCodec()` to `LHConfigBuilder`. In the example above, we can wrap the application's existing `ObjectMapper` in a [`JacksonCodec`](#using-jackson).
+We'll let users configure how the Java SDK reads and writes JSON through `LHConfig`. By default, we'll continue to use `LHLibUtil.LH_GSON`. Users can supply their own Gson instance or implement `LHJsonCodec` to use [Jackson](#using-jackson) or another JSON library.
+
+For the example above, we can enable `serializeNulls()` while keeping the SDK's date and timestamp adapters and `LONG_OR_DOUBLE` number policy. This covers the Java portion of [#1953](https://github.com/littlehorse-enterprises/littlehorse/issues/1953).
 
 ```java
+Gson gson = LHLibUtil.LH_GSON.newBuilder().serializeNulls().create();
+
 LHConfig config = LHConfig.newBuilder()
         .loadFromEnvVariables()
-        .setJsonCodec(new JacksonCodec(applicationMapper))
+        .setJsonCodec(new GsonCodec(gson))
         .build();
 ```
 
-The Task now returns `{"address_line2":"Apt 4"}`. A Task that takes an `AddressUpdate` as input uses the same mapper to read it. If we don't call `setJsonCodec()`, the SDK continues to use Gson.
+The same Task now returns `{"addressLine2":null}`. This also applies to an `AddressUpdate` nested in another object or included in a `JSON_ARR`. Returning `null` from the Task still produces an empty `VariableValue`.
 
 ### Java SDK Changes
 
@@ -120,26 +128,6 @@ public record GsonCodec(Gson gson) implements LHJsonCodec {
 - **Default Gson.** We keep `toJsonTree(value).toString()` to preserve existing JSON. Switching to `toJson(value)` would change `A & B` to `A \u0026 B`.
 - **User-supplied Gson.** We call `toJson(value)` so the application's settings for HTML escaping and pretty printing take effect. The application also controls date and number handling.
 
-#### Serializing Null Fields
-
-We can also customize Gson without giving up the SDK's date and timestamp adapters or its `LONG_OR_DOUBLE` number policy. For example, [#1953](https://github.com/littlehorse-enterprises/littlehorse/issues/1953) covers serializing null fields.
-
-```java
-Gson gson = LHLibUtil.LH_GSON.newBuilder().serializeNulls().create();
-
-LHConfig config = LHConfig.newBuilder()
-        .loadFromEnvVariables()
-        .setJsonCodec(new GsonCodec(gson))
-        .build();
-```
-
-Suppose a downstream Task leaves omitted fields unchanged and clears fields set to `null`. For `new AddressUpdate(null)`, the difference matters.
-
-- By default, the SDK writes `{}` and the address stays the same.
-- With `serializeNulls()`, the SDK writes `{"addressLine2":null}` and the Task clears the second line.
-
-Returning Java `null` from the Task still produces an empty `VariableValue`.
-
 ### Using Jackson
 
 An application that already uses Jackson can implement `LHJsonCodec` and reuse its `ObjectMapper`.
@@ -158,7 +146,24 @@ public record JacksonCodec(ObjectMapper mapper) implements LHJsonCodec {
 }
 ```
 
+```java
+LHConfig config = LHConfig.newBuilder()
+        .loadFromEnvVariables()
+        .setJsonCodec(new JacksonCodec(applicationMapper))
+        .build();
+```
+
+For example, if `applicationMapper` uses snake case, a Task returning `new AddressUpdate("Apt 4")` writes `{"address_line2":"Apt 4"}`. A Task that accepts an `AddressUpdate` uses the same mapper to read it.
+
 Gson remains an `implementation` dependency of the Java SDK. The SDK doesn't need a Jackson dependency.
+
+### Scope and Behavior
+
+The codec applies to all JSON Task inputs and outputs handled by this `LHConfig`, including new types, unless a registered `LHTypeAdapter` handles the conversion.
+
+- Read and write `firstName` as `first_name`.
+- Exclude sensitive fields before sending a payload to the Server.
+- Use a custom deserializer to map incoming JSON to a Java domain object.
 
 ### Converting JSON to a `VariableValue`
 
@@ -194,13 +199,13 @@ private static JsonResult classifyJson(String json) throws IOException {
 
 - For a top-level `AddressUpdate`, an `LHJsonObjAdapter<AddressUpdate>` takes precedence over the codec for both reads and writes. We don't serialize the adapter's output twice.
 - If a Task returns a `Customer` containing an `AddressUpdate`, the codec handles the nested field without consulting the SDK's `LHJsonObjAdapter<AddressUpdate>`.
-- An `Instant` returned directly from a Task remains a `TIMESTAMP`. The codec controls how an `Instant` inside a JSON object is serialized.
+- An `Instant` returned directly from a Task remains a `TIMESTAMP`. A custom Gson adapter can serialize the same `Instant` inside a `Customer` as epoch milliseconds.
 
 ## Backwards Compatibility
 
 - **Existing Workers.** All existing constructors and method signatures remain available. No configuration changes are required. Standalone calls to `LHLibUtil.objToVarVal(...)` and `LHVariableMapper.as(...)` keep their defaults.
 - **Workflow mutations.** There are no changes to protobuf or the LH Server. Since [#1956](https://github.com/littlehorse-enterprises/littlehorse/pull/1956), the Server's Gson configuration preserves explicit nulls when it reserializes JSON. Other settings can differ. For example, the Server may remove whitespace from pretty-printed JSON.
-- **Existing `WfRun`s.** Changing `addressLine2` to `address_line2` breaks the JSONPath `$.addressLine2`. Before switching writers, update affected JSONPaths and make sure readers support both formats.
+- **Existing `WfRun`s.** Changing JSON policies can break existing Workflows even if all Workers use the same configuration. If a Worker starts writing `address_line2`, an existing JSONPath of `$.addressLine2` will no longer find it. Before switching writers, check existing JSONPaths and make sure readers can handle values from both old and new `WfRun`s.
 
 ## Testing
 
