@@ -252,30 +252,35 @@ public class LHUtil {
         return s == null ? null : s.getBytes();
     }
 
+    private static Object normalizeJsonNumber(Object value) {
+        // Widen 32-bit numbers without losing precision.
+        if (value instanceof Integer i) return i.longValue();
+        if (value instanceof Float f) value = f.doubleValue();
+
+        if (!(value instanceof Double d)) return value;
+
+        // Keep doubles that are outside the range of a long.
+        // Long.MAX_VALUE rounds up to 2^63 when converted to double.
+        if (d < Long.MIN_VALUE || d >= (double) Long.MAX_VALUE) {
+            return d;
+        }
+
+        // Only convert to a long if doing so preserves the original value.
+        long asLong = d.longValue();
+        if (Double.compare(d, asLong) == 0) {
+            return asLong;
+        }
+
+        return d;
+    }
+
     @SuppressWarnings("all")
     public static boolean deepEquals(Object left, Object right) {
         if (left == null && right == null) return true;
         if (left == null || right == null) return false;
 
-        if (left.getClass() == Long.class) {
-            left = Double.valueOf((Long) left);
-        }
-        if (right.getClass() == Long.class) {
-            right = Double.valueOf((Long) right);
-        }
-        if (left.getClass() == Integer.class) {
-            left = Double.valueOf((Integer) left);
-        }
-        if (right.getClass() == Integer.class) {
-            right = Double.valueOf((Integer) right);
-        }
-        if (right.getClass() == Float.class) {
-            right = Double.valueOf((Float) right);
-        }
-        if (left.getClass() == Float.class) {
-            left = Double.valueOf((Float) left);
-        }
-
+        left = normalizeJsonNumber(left);
+        right = normalizeJsonNumber(right);
         if (!left.getClass().equals(right.getClass())) {
             return false;
         }

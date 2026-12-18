@@ -311,6 +311,8 @@ public class ConditionalsTest {
                             new ConditionalsTest.InputObj(Arrays.asList(0), Arrays.asList(0)),
                             false), // Will check for '[0]'
                     Arguments.of(new ConditionalsTest.InputObj(0, Arrays.asList(0)), true),
+                    Arguments.of(new InputObj(123_456_789_012_345_679L, List.of(123_456_789_012_345_678L)), false),
+                    Arguments.of(new InputObj(1L, List.of(1.0)), true),
                     Arguments.of(new ConditionalsTest.InputObj(1, "one"), false),
                     Arguments.of(new ConditionalsTest.InputObj("o", "one"), true),
                     Arguments.of(new ConditionalsTest.InputObj(2, "2"), true),
@@ -349,6 +351,7 @@ public class ConditionalsTest {
                             new ConditionalsTest.InputObj(Arrays.asList(0), Arrays.asList(0)),
                             true), // Will check for '[0]'
                     Arguments.of(new ConditionalsTest.InputObj(0, Arrays.asList(0)), false),
+                    Arguments.of(new InputObj(123_456_789_012_345_679L, List.of(123_456_789_012_345_678L)), true),
                     Arguments.of(new ConditionalsTest.InputObj(1, "one"), true),
                     Arguments.of(new ConditionalsTest.InputObj("o", "one"), false),
                     Arguments.of(new ConditionalsTest.InputObj(2, "2"), false),
