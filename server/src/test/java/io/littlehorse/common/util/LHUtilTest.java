@@ -14,6 +14,43 @@ import org.junit.jupiter.api.Test;
 class LHUtilTest {
 
     @Test
+    void shouldDistinguishAdjacentLargeIntegers() {
+        long id = 123_456_789_012_345_678L;
+        assertTrue(LHUtil.deepEquals(id, id));
+        assertFalse(LHUtil.deepEquals(id, id + 1));
+        assertFalse(LHUtil.deepEquals(Long.MIN_VALUE, Long.MIN_VALUE + 1));
+    }
+
+    @Test
+    void shouldDistinguishLargeIntegersInNestedJson() {
+        var first = LHUtil.strToJsonArr("[{\"id\":123456789012345678}]");
+        var second = LHUtil.strToJsonArr("[{\"id\":123456789012345679}]");
+
+        assertFalse(LHUtil.deepEquals(first, second));
+    }
+
+    @Test
+    void shouldRejectRoundedMixedNumericMatches() {
+        long exact = 1L << 53;
+        assertTrue(LHUtil.deepEquals(exact, (double) exact));
+        assertFalse(LHUtil.deepEquals(exact + 1, (double) exact));
+        assertFalse(LHUtil.deepEquals((double) exact, exact + 1));
+        assertFalse(LHUtil.deepEquals(Long.MAX_VALUE, (double) Long.MAX_VALUE));
+    }
+
+    @Test
+    void shouldPreserveMixedNumericComparisons() {
+        assertTrue(LHUtil.deepEquals(1L, 1));
+        assertTrue(LHUtil.deepEquals(1L, 1.0));
+        assertTrue(LHUtil.deepEquals(1.0f, 1));
+        assertTrue(LHUtil.deepEquals(1.5, 1.5f));
+        assertTrue(LHUtil.deepEquals((double) Long.MIN_VALUE, Long.MIN_VALUE));
+        assertFalse(LHUtil.deepEquals(1L, 1.5));
+        assertFalse(LHUtil.deepEquals(0, -0.0));
+        assertFalse(LHUtil.deepEquals(1, "1"));
+    }
+
+    @Test
     void shouldRejectPartialMapMatches() {
         Map<String, Object> full = LHUtil.strToJsonObj("{\"id\":42,\"status\":\"paid\"}");
         Map<String, Object> partial = LHUtil.strToJsonObj("{\"id\":42}");
