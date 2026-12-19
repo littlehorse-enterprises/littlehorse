@@ -11,9 +11,6 @@
     - [Scope and Behavior](#scope-and-behavior)
     - [Type Adapters and Native Types](#type-adapters-and-native-types)
   - [Backwards Compatibility](#backwards-compatibility)
-  - [Testing](#testing)
-    - [Standalone Tests](#standalone-tests)
-    - [SDK Tests](#sdk-tests)
   - [Alternatives](#alternatives)
 
 Author: Jacob Snarr
@@ -177,18 +174,6 @@ The codec applies to all JSON Task inputs and outputs handled by this `LHConfig`
 - **Existing Workers.** All existing constructors and method signatures remain available. No configuration changes are required. Standalone calls to `LHLibUtil.objToVarVal(...)` and `LHVariableMapper.as(...)` keep their defaults.
 - **Workflow mutations.** There are no changes to protobuf or the LH Server. Since [#1956](https://github.com/littlehorse-enterprises/littlehorse/pull/1956), the Server's Gson configuration preserves explicit nulls when it reserializes JSON. Other settings can differ. For example, the Server may remove whitespace from pretty-printed JSON.
 - **Existing `WfRun`s.** Changing JSON policies can break existing Workflows even if all Workers use the same configuration. If a Worker starts writing `address_line2`, an existing JSONPath of `$.addressLine2` will no longer find it. Before switching writers, check existing JSONPaths and make sure readers can handle values from both old and new `WfRun`s.
-
-## Testing
-
-### Standalone Tests
-
-- The Jackson codec reads and writes `address_line2` with the application's snake case policy.
-- Gson with `serializeNulls()` and a default Jackson mapper both preserve explicit nulls in a `List<AddressUpdate>`. The default Gson codec still writes `{}` for an individual update.
-
-### SDK Tests
-
-- **End-to-end tests.** Run two Workers in the same JVM with different codecs. Check the JSON each returns, pass it to another Task and verify adapter precedence.
-- **Unit tests.** Cover malformed input, native types and the default handling of timestamps, numbers and HTML escaping.
 
 ## Alternatives
 
