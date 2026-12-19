@@ -9,7 +9,6 @@
     - [Default Gson Implementation](#default-gson-implementation)
     - [Using Jackson](#using-jackson)
     - [Scope and Behavior](#scope-and-behavior)
-    - [Converting JSON to a `VariableValue`](#converting-json-to-a-variablevalue)
     - [Type Adapters and Native Types](#type-adapters-and-native-types)
   - [Backwards Compatibility](#backwards-compatibility)
   - [Testing](#testing)
@@ -73,8 +72,10 @@ public interface LHJsonCodec {
 
 Both methods use only JDK types.
 
-- `serialize()` returns a string containing one valid JSON value. The SDK determines which field to set on the `VariableValue`.
+- `serialize()` returns a string containing one valid JSON value. For `JSON_OBJ` and `JSON_ARR`, a custom codec must return a JSON object or array, respectively.
 - `deserialize()` accepts a `java.lang.reflect.Type` so we can pass along generic type information when available. For example, `List.class` alone doesn't tell Jackson that each item should be an `AddressUpdate`.
+
+If either method throws an exception, the SDK wraps it in an `LHSerdeException` and preserves the cause. It doesn't retry with the default codec.
 
 #### `LHConfigBuilder`
 
@@ -165,40 +166,10 @@ The codec applies to all JSON Task inputs and outputs handled by this `LHConfig`
 - Exclude sensitive fields before sending a payload to the Server.
 - Use a custom deserializer to map incoming JSON to a Java domain object.
 
-### Converting JSON to a `VariableValue`
-
-A serializer can write a Java object as a JSON array. To decide whether to set `json_obj` or `json_arr`, we look at the JSON the codec returns.
-
-```java
-String json = codec.serialize(value);
-JsonResult result = classifyJson(json);
-```
-
-Keeping `JsonResult` inside the SDK lets us change or replace it without breaking users' codecs. We can use Gson's `JsonReader.peek()` to identify the first token without building a second JSON tree.
-
-```java
-private static JsonResult classifyJson(String json) throws IOException {
-    try (JsonReader reader = new JsonReader(new StringReader(json))) {
-        JsonType type = switch (reader.peek()) {
-            case BEGIN_OBJECT -> JsonType.OBJECT;
-            case BEGIN_ARRAY -> JsonType.ARRAY;
-            case NULL -> JsonType.NULL;
-            case STRING, NUMBER, BOOLEAN -> JsonType.PRIMITIVE;
-            default -> throw new IOException("Expected a JSON value");
-        };
-        return new JsonResult(json, type);
-    }
-}
-```
-
-- **Objects and arrays.** Store the original string in the corresponding field. Peeking at the first token doesn't validate the rest of the document.
-- **Primitives and nulls.** Preserve existing behavior for the default codec. Reject a scalar from a custom codec when the Task expects an object or array.
-- **Errors.** Wrap serialization, classification and deserialization failures in `LHSerdeException` with the original cause. Don't retry with the default codec.
-
 ### Type Adapters and Native Types
 
 - For a top-level `AddressUpdate`, an `LHJsonObjAdapter<AddressUpdate>` takes precedence over the codec for both reads and writes. We don't serialize the adapter's output twice.
-- If a Task returns a `Customer` containing an `AddressUpdate`, the codec handles the nested field without consulting the SDK's `LHJsonObjAdapter<AddressUpdate>`.
+- If a Task returns a `Customer` with an `AddressUpdate` field, `Customer` is the top-level Java type. Suppose the SDK maps `Customer` to `JSON_OBJ` and we haven't registered an adapter for `Customer`. The codec serializes the entire object, including the nested field. The SDK doesn't call `LHJsonObjAdapter<AddressUpdate>` for that field.
 - An `Instant` returned directly from a Task remains a `TIMESTAMP`. A custom Gson adapter can serialize the same `Instant` inside a `Customer` as epoch milliseconds.
 
 ## Backwards Compatibility
@@ -225,4 +196,4 @@ private static JsonResult classifyJson(String json) throws IOException {
 |-------------|----------|
 | Expose a `GsonBuilder` on `LHConfig`. | Users would have to reproduce their Jackson settings in Gson. |
 | Add a `serializeNulls` flag. | Each new option, such as a field naming policy, would require another SDK change. |
-| Return `JsonResult` from `serialize()`. | The SDK could skip reading the first token, but every codec would have to classify its own JSON and depend on `JsonResult`. |
+| Return `JsonResult` from `serialize()`. | Every codec would depend on `JsonResult`. Changing or replacing that class could break existing codecs. |
