@@ -61,3 +61,4 @@ To make a Proposal, please open a PR which adds the Proposasl markdown file and 
 | 033 | [OneOf Support in `Struct`s](./033-struct-oneof-groups.md)                                          | Jacob Snarr                     | [#2531](https://github.com/littlehorse-enterprises/littlehorse/issues/2531) |
 | 034 | [Enum Data Type](./034-enum-data-type.md)                                                          | Liam Mackay                      | [#1101](https://github.com/littlehorse-enterprises/littlehorse/issues/1101) |
 | 035 | [UI Metadata for Struct-Backed User Tasks](./035-forms.md)                                         | Jake Rose                        | [#2534](https://github.com/littlehorse-enterprises/littlehorse/issues/2534) |
+| 036 | [Configuring JSON Serialization in the Java SDK](./036-java-gson-configuration.md)                 | Jacob Snarr                      | [#1953](https://github.com/littlehorse-enterprises/littlehorse/issues/1953) |
