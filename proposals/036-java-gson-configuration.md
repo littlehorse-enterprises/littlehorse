@@ -179,6 +179,6 @@ The codec applies to all JSON Task inputs and outputs handled by this `LHConfig`
 
 | Alternative | Tradeoff |
 |-------------|----------|
-| Expose a `GsonBuilder` on `LHConfig`. | Users would have to reproduce their Jackson settings in Gson. |
+| Expose a `GsonBuilder` on `LHConfig`. | Including `GsonBuilder` in a public method signature would tightly couple the Java SDK API to Gson. Removing that method later would break callers. Jackson users would also have to reproduce their settings in Gson. |
 | Add a `serializeNulls` flag. | Each new option, such as a field naming policy, would require another SDK change. |
 | Return `JsonResult` from `serialize()`. | Every codec would depend on `JsonResult`. Changing or replacing that class could break existing codecs. |
