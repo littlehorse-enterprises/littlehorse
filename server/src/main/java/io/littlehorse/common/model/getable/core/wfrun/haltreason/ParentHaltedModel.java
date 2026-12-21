@@ -46,7 +46,11 @@ public class ParentHaltedModel extends LHSerializable<ParentHalted> implements S
         } else if (parent.getStatus() == LHStatus.EXCEPTION || parent.getStatus() == LHStatus.ERROR) {
             return false;
         } else {
-            return true;
+            // The parent remains RUNNING while an unhandled failure waits for other children to halt.
+            return parent.getCurrentNodeRun()
+                    .getLatestFailure()
+                    .map(failure -> failure.isProperlyHandled())
+                    .orElse(true);
         }
     }
 
