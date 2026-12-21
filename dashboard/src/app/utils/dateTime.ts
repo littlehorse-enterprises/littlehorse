@@ -72,6 +72,24 @@ export const utcToLocalDateTime = (utcISODateTime: DateLike): string => {
   return date.toLocaleString(undefined, { hour12: false, timeZoneName: 'short' })
 }
 
+// Whole units are floored from 10s up so a live counter never runs ahead of the clock.
+export const formatDuration = (ms: number | null | undefined): string => {
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—'
+  if (ms === 0) return '0ms'
+  if (ms < 1) return '<1ms'
+  if (ms < 999.5) return `${Math.round(ms)}ms`
+  if (ms < 9950) return `${Number((ms / 1000).toFixed(1))}s`
+  const seconds = Math.max(10, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const pair = (big: number, bigUnit: string, small: number, smallUnit: string) =>
+    small ? `${big}${bigUnit} ${small}${smallUnit}` : `${big}${bigUnit}`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return pair(minutes, 'm', seconds % 60, 's')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return pair(hours, 'h', minutes % 60, 'm')
+  return pair(Math.floor(hours / 24), 'd', hours % 24, 'h')
+}
+
 export const localDateTimeToUTCIsoString = (localDateTime: string): string => new Date(localDateTime).toISOString()
 
 export type StartTimeWindow = { latestStart: string; earliestStart: string } | undefined

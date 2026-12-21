@@ -1,4 +1,5 @@
 'use client'
+import { LiveDuration } from '@/app/(authenticated)/[tenantId]/components/LiveDuration'
 import LinkWithTenant from '@/app/(authenticated)/[tenantId]/components/LinkWithTenant'
 import { ThreadType } from '@/app/(authenticated)/[tenantId]/(diagram)/context'
 import { useSelectedThreadError } from '@/app/(authenticated)/[tenantId]/(diagram)/hooks/useSelectedThreadError'
@@ -35,7 +36,7 @@ export const Details: FC<DetailsProps> = ({ selectedThread, ...wfRun }) => {
           </LinkWithTenant>
         </div>
       )}
-      <div className="flex flex-row gap-2 text-sm text-gray-500">
+      <div className="flex flex-row flex-wrap gap-2 text-sm text-gray-500">
         <div className="flex items-center gap-2">
           WfSpec:
           {wfSpecId ? (
@@ -55,6 +56,14 @@ export const Details: FC<DetailsProps> = ({ selectedThread, ...wfRun }) => {
         </div>
         <div className="flex items-center">
           Started: <span className={` ml-2`}>{`${formatDate(toDate(startTime))}`}</span>
+        </div>
+        {wfRun.endTime && status !== LHStatus.RUNNING && (
+          <div>
+            Ended: <span className="ml-2">{formatDate(toDate(wfRun.endTime))}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          Duration: <LiveDuration startTime={startTime} endTime={wfRun.endTime} status={status} />
         </div>
       </div>
       {threadError && (

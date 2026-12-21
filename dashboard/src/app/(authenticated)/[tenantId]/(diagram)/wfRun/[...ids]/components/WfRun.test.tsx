@@ -12,6 +12,7 @@ import {
 import { Diagram } from '../../../components/Diagram'
 import { WfRun } from './WfRun'
 
+jest.mock('../../../components/Sidebar', () => ({ Sidebar: () => <div>Step details</div> }))
 jest.mock('@/app/actions/getWfRun', () => ({ getWfRun: jest.fn() }))
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
 jest.mock('swr', () => ({
