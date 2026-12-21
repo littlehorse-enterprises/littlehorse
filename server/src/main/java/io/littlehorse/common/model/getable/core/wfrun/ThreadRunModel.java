@@ -667,8 +667,8 @@ public class ThreadRunModel extends LHSerializable<ThreadRun> {
         NodeRunModel nodeRun = getCurrentNodeRun();
         FailureModel failure = nodeRun.getLatestFailure().get();
         nodeRun.setStatus(failure.getStatus());
-        if (!getCurrentNode().getHandlerFor(failure).isPresent()) {
-            throw new IllegalStateException("The Failure should be handleable, otherwise we fail earlier");
+        if (getCurrentNode().getHandlerFor(failure).isEmpty()) {
+            return failIfChildrenStopped(failure);
         }
 
         if (failure.getFailureHandlerThreadRunId() == null) {
@@ -713,10 +713,29 @@ public class ThreadRunModel extends LHSerializable<ThreadRun> {
                 }
             }
             getCurrentNodeRun().setStatus(failure.getStatus());
-            failWithoutGrace(failure, endTime);
+            failIfChildrenStopped(failure);
         } else {
             handleFailure(failure, handlerOption.get());
         }
+    }
+
+    /**
+     * Tries to fail the ThreadRun if all child threads have halted.
+     * Necessary when a node fails and we need to ensure all child threads have halted before failing the ThreadRun.
+     * @param failure
+     * @return
+     */
+    private boolean failIfChildrenStopped(FailureModel failure) {
+        for (int childId : childThreadIds) {
+            ThreadRunModel child = wfRun.getThreadRun(childId);
+            if (child != null && child.getStatus() == LHStatus.HALTING) {
+                // The failed NodeRun retains the failure until the last child finishes halting.
+                log.trace("Not failing threadRun yet; child is halting still");
+                return false;
+            }
+        }
+        failWithoutGrace(failure, endTime);
+        return true;
     }
 
     /**
@@ -729,13 +748,17 @@ public class ThreadRunModel extends LHSerializable<ThreadRun> {
 
         if (haltReasons.isEmpty()) {
             log.debug("Thread {} is alive again!", number);
-            if (getCurrentNodeRun().getLatestFailure().isEmpty()) {
+            Optional<FailureModel> failure = getCurrentNodeRun().getLatestFailure();
+            if (failure.isEmpty()) {
                 setStatus(LHStatus.RUNNING);
                 getCurrentNodeRun().unHalt();
-            } else if (getCurrentNodeRun().getLatestFailure().get().isProperlyHandled()) {
+            } else if (failure.get().isProperlyHandled()) {
                 setStatus(LHStatus.RUNNING);
+            } else if (getCurrentNode().getHandlerFor(failure.get()).isEmpty()) {
+                // A manual stop can interrupt the wait for children to halt.
+                return failIfChildrenStopped(failure.get());
             } else {
-                setStatus(getCurrentNodeRun().getLatestFailure().get().getStatus());
+                setStatus(failure.get().getStatus());
             }
             return true;
         }
@@ -823,7 +846,7 @@ public class ThreadRunModel extends LHSerializable<ThreadRun> {
                 continue;
             }
             if (child.isRunning()) {
-                log.trace("Not failing threadRun yet; child is halting still");
+                log.trace("Child thread {} has status {} during parent failure", childId, child.getStatus());
                 if (child.getStatus() != LHStatus.HALTING) {
                     throw new IllegalStateException("Should be HALTING! Bug in LittleHorse.");
                 }
