@@ -4,12 +4,79 @@ import json
 from pathlib import Path
 import sys
 import datetime
+from types import NoneType, UnionType
 from typing import Any, Union, Annotated, get_args
 
 from typing_extensions import get_origin
 
 from littlehorse.exceptions import SerdeException
-from littlehorse.model import VariableType, Comparator, VariableValue, WfRunId
+from littlehorse.model import (
+    Array,
+    Comparator,
+    InlineArrayDef,
+    TypeDefinition,
+    VariableType,
+    VariableValue,
+    WfRunId,
+)
+
+NATIVE_PRIMITIVE_TYPES: dict[type, VariableType] = {
+    str: VariableType.STR,
+    int: VariableType.INT,
+    float: VariableType.DOUBLE,
+    bool: VariableType.BOOL,
+    bytes: VariableType.BYTES,
+    datetime.datetime: VariableType.TIMESTAMP,
+    WfRunId: VariableType.WF_RUN_ID,
+}
+
+
+ArrayElementType = type | UnionType
+
+
+def _resolve_array_element_type(element_type: ArrayElementType) -> tuple[type, bool]:
+    """Return the primitive Python type and whether the annotation permits None."""
+    primitive = element_type
+    nullable = False
+    if get_origin(element_type) in (Union, UnionType):
+        args = get_args(element_type)
+        if len(args) == 2 and NoneType in args:
+            primitive = args[0] if args[1] is NoneType else args[1]
+            nullable = True
+    if not isinstance(primitive, type) or primitive not in NATIVE_PRIMITIVE_TYPES:
+        raise TypeError(f"Unsupported LittleHorse Array element type: {element_type}")
+    return primitive, nullable
+
+
+def array_element_definition(element_type: ArrayElementType) -> TypeDefinition:
+    # LittleHorse stores the primitive type. Nullability is a Python-side check.
+    primitive, _ = _resolve_array_element_type(element_type)
+    return TypeDefinition(primitive_type=NATIVE_PRIMITIVE_TYPES[primitive])
+
+
+def validate_array_elements(value: Any, element_type: ArrayElementType) -> None:
+    if not isinstance(value, list):
+        raise TypeError(f"Expected a list for a native Array, got {type(value)}")
+    primitive, nullable = _resolve_array_element_type(element_type)
+    for index, item in enumerate(value):
+        if item is None and nullable:
+            continue
+        # bool is an int subclass in Python, but BOOL and INT are distinct in LH.
+        if type(item) is not primitive:
+            raise TypeError(
+                f"Array element {index} expected {element_type}, got {type(item)}"
+            )
+
+
+def array_type_definition(
+    element_type: ArrayElementType, *, masked: bool = False
+) -> TypeDefinition:
+    return TypeDefinition(
+        inline_array_def=InlineArrayDef(
+            array_type=array_element_definition(element_type)
+        ),
+        masked=masked,
+    )
 
 
 def read_binary(file_path: Union[str, Path]) -> bytes:
@@ -39,11 +106,15 @@ def get_event_loop_is_deprecated() -> bool:
     return sys.version_info >= (3, 10, 0)
 
 
-def to_variable_value(value: Any) -> VariableValue:
+def to_variable_value(
+    value: Any, *, array_element_type: ArrayElementType | None = None
+) -> VariableValue:
     """Receives a python variable and return a VariableValue.
 
     Args:
         value (Any): Any value returned by a method.
+        array_element_type: Native Array element type. Use T | None to allow null
+            elements. Lists default to JSON when this argument is omitted.
 
     Returns:
         VariableValue: LH Variable.
@@ -53,6 +124,16 @@ def to_variable_value(value: Any) -> VariableValue:
         if hasattr(value, "__dict__"):
             return vars(value)
         return value
+
+    if array_element_type is not None:
+        validate_array_elements(value, array_element_type)
+        array = Array(element_type=array_element_definition(array_element_type))
+        for index, item in enumerate(value):
+            try:
+                array.items.append(to_variable_value(item))
+            except (ValueError, OverflowError) as ex:
+                raise TypeError(f"Invalid Array element {index}: {ex}") from ex
+        return VariableValue(array=array)
 
     if value is None:
         return VariableValue()
@@ -121,6 +202,9 @@ def extract_value(lh_value: VariableValue) -> Any:
         return lh_value.wf_run_id
     if set_oneof is None:
         return None
+
+    if set_oneof == "array":
+        return [extract_value(item) for item in lh_value.array.items]
 
     if set_oneof == "struct":
         # Return the struct as a dict (field_name -> value)
