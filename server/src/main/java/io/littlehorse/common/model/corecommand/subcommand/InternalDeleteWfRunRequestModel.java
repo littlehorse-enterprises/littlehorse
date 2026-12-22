@@ -23,6 +23,7 @@ import io.littlehorse.common.model.getable.objectId.WfRunIdModel;
 import io.littlehorse.common.proto.InternalDeleteWfRunRequest;
 import io.littlehorse.common.proto.InternalDeleteWfRunRequest.DeleteWfRunBookmark;
 import io.littlehorse.common.proto.StoreableType;
+import io.littlehorse.common.util.LHUtil;
 import io.littlehorse.sdk.common.proto.DeleteWfRunRequest;
 import io.littlehorse.sdk.common.proto.WfRunVariableAccessLevel;
 import io.littlehorse.server.streams.storeinternals.GetableManager;
@@ -43,6 +44,7 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
 
     private WfRunIdModel wfRunId;
     private DeleteWfRunBookmark bookmark;
+    private Date retentionTerminationTime;
 
     public InternalDeleteWfRunRequestModel() {}
 
@@ -58,6 +60,9 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
         InternalDeleteWfRunRequest.Builder out =
                 InternalDeleteWfRunRequest.newBuilder().setId(wfRunId.toProto());
         if (bookmark != null) out.setBookmark(bookmark);
+        if (retentionTerminationTime != null) {
+            out.setRetentionTerminationTime(LHUtil.fromDate(retentionTerminationTime));
+        }
         return out;
     }
 
@@ -65,6 +70,9 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
         InternalDeleteWfRunRequest p = (InternalDeleteWfRunRequest) proto;
         wfRunId = LHSerializable.fromProto(p.getId(), WfRunIdModel.class, context);
         if (p.hasBookmark()) this.bookmark = p.getBookmark();
+        if (p.hasRetentionTerminationTime()) {
+            this.retentionTerminationTime = LHUtil.fromProtoTs(p.getRetentionTerminationTime());
+        }
     }
 
     public String getPartitionKey() {
@@ -75,7 +83,7 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
     public Empty process(CoreProcessorContext ctx, LHServerConfig config) {
         GetableManager manager = ctx.getableManager();
         WfRunModel wfRun = manager.get(wfRunId);
-        if (wfRun == null) return Empty.getDefaultInstance();
+        if (wfRun == null || isStaleRetentionDelete(wfRun)) return Empty.getDefaultInstance();
 
         DeleteWfRunBookmark resultToResumeFrom =
                 cleanupAsMuchAsPossible(wfRun, manager, ctx, config.getMaxDeletesPerCommand());
@@ -90,6 +98,11 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
             log.debug("Scheduled timer to resume cleaning up WfRun");
         }
         return Empty.getDefaultInstance();
+    }
+
+    private boolean isStaleRetentionDelete(WfRunModel wfRun) {
+        return retentionTerminationTime != null
+                && (!wfRun.isTerminated() || !retentionTerminationTime.equals(wfRun.getEndTime()));
     }
 
     private DeleteWfRunBookmark cleanupAsMuchAsPossible(

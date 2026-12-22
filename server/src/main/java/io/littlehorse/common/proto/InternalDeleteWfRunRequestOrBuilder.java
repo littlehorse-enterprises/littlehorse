@@ -51,4 +51,19 @@ public interface InternalDeleteWfRunRequestOrBuilder extends
    * <code>optional .littlehorse.InternalDeleteWfRunRequest.DeleteWfRunBookmark bookmark = 2;</code>
    */
   io.littlehorse.common.proto.InternalDeleteWfRunRequest.DeleteWfRunBookmarkOrBuilder getBookmarkOrBuilder();
+
+  /**
+   * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+   * @return Whether the retentionTerminationTime field is set.
+   */
+  boolean hasRetentionTerminationTime();
+  /**
+   * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+   * @return The retentionTerminationTime.
+   */
+  com.google.protobuf.Timestamp getRetentionTerminationTime();
+  /**
+   * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getRetentionTerminationTimeOrBuilder();
 }

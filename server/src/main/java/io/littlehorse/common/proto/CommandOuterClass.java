@@ -343,103 +343,105 @@ public final class CommandOuterClass extends com.google.protobuf.GeneratedFile {
       "Id\022\023\n\013num_entries\030\004 \001(\003\022\035\n\025start_to_comp" +
       "lete_max\030\005 \001(\003\022\037\n\027start_to_complete_tota" +
       "l\030\006 \001(\003\022\027\n\017total_completed\030\007 \001(\003\022\025\n\rtota" +
-      "l_errored\030\010 \001(\003\022\025\n\rtotal_started\030\t \001(\003\"\366" +
-      "\001\n\032InternalDeleteWfRunRequest\022 \n\002id\030\001 \001(" +
+      "l_errored\030\010 \001(\003\022\025\n\rtotal_started\030\t \001(\003\"\332" +
+      "\002\n\032InternalDeleteWfRunRequest\022 \n\002id\030\001 \001(" +
       "\0132\024.littlehorse.WfRunId\022R\n\010bookmark\030\002 \001(" +
       "\0132;.littlehorse.InternalDeleteWfRunReque" +
-      "st.DeleteWfRunBookmarkH\000\210\001\001\032U\n\023DeleteWfR" +
-      "unBookmark\022\036\n\026last_thread_run_number\030\001 \001" +
-      "(\005\022\036\n\026last_node_run_position\030\002 \001(\005B\013\n\t_b" +
-      "ookmark\"K\n\020PartitionMetrics\0227\n\021metrics_b" +
-      "y_tenant\030\001 \003(\0132\034.littlehorse.MetricsByTe" +
-      "nant\"\205\003\n\017MetricsByTenant\022(\n\ttenant_id\030\001 " +
-      "\001(\0132\025.littlehorse.TenantId\022L\n\021lh_status_" +
-      "changes\030\002 \003(\01321.littlehorse.MetricsByTen" +
-      "ant.LhStatusChangesEntry\022P\n\023task_status_" +
-      "changes\030\003 \003(\01323.littlehorse.MetricsByTen" +
-      "ant.TaskStatusChangesEntry\032R\n\024LhStatusCh" +
-      "angesEntry\022\013\n\003key\030\001 \001(\t\022)\n\005value\030\002 \001(\0132\032" +
-      ".littlehorse.StatusChanges:\0028\001\032T\n\026TaskSt" +
-      "atusChangesEntry\022\013\n\003key\030\001 \001(\t\022)\n\005value\030\002" +
-      " \001(\0132\032.littlehorse.StatusChanges:\0028\001\"<\n\r" +
-      "StatusChanges\022+\n\007changes\030\001 \003(\0132\032.littleh" +
-      "orse.StatusChanged\"\320\001\n\rStatusChanged\022(\n\004" +
-      "time\030\001 \001(\0132\032.google.protobuf.Timestamp\0221" +
-      "\n\tlh_status\030\002 \001(\0132\034.littlehorse.LHStatus" +
-      "ChangedH\000\0225\n\013task_status\030\003 \001(\0132\036.littleh" +
-      "orse.TaskStatusChangedH\000\022!\n\031first_event_" +
-      "to_last_delay\030\t \001(\003B\010\n\006status\"\205\001\n\017LHStat" +
-      "usChanged\0223\n\017previous_status\030\001 \001(\0162\025.lit" +
-      "tlehorse.LHStatusH\000\210\001\001\022)\n\nnew_status\030\002 \001" +
-      "(\0162\025.littlehorse.LHStatusB\022\n\020_previous_s" +
-      "tatus\"\213\001\n\021TaskStatusChanged\0225\n\017previous_" +
-      "status\030\001 \001(\0162\027.littlehorse.TaskStatusH\000\210" +
-      "\001\001\022+\n\nnew_status\030\002 \001(\0162\027.littlehorse.Tas" +
-      "kStatusB\022\n\020_previous_status\"\377\002\n\024Repartit" +
-      "ionCommandPb\022(\n\004time\030\001 \001(\0132\032.google.prot" +
-      "obuf.Timestamp\022\027\n\ncommand_id\030\002 \001(\tH\001\210\001\001\022" +
-      ";\n\021create_remote_tag\030\005 \001(\0132\036.littlehorse" +
-      ".CreateRemoteTagPbH\000\022;\n\021remove_remote_ta" +
-      "g\030\006 \001(\0132\036.littlehorse.RemoveRemoteTagPbH" +
-      "\000\022?\n\024aggregate_wf_metrics\030\007 \001(\0132\037.little" +
-      "horse.AggregateWfMetricsH\000\022C\n\026aggregate_" +
-      "task_metrics\030\010 \001(\0132!.littlehorse.Aggrega" +
-      "teTaskMetricsH\000B\025\n\023repartition_commandB\r" +
-      "\n\013_command_id\"\226\003\n\020TaskMetricUpdate\022+\n\013ta" +
-      "sk_def_id\030\001 \001(\0132\026.littlehorse.TaskDefId\022" +
-      "0\n\014window_start\030\002 \001(\0132\032.google.protobuf." +
-      "Timestamp\022.\n\004type\030\003 \001(\0162 .littlehorse.Me" +
-      "tricsWindowLength\022\023\n\013num_entries\030\004 \001(\003\022\035" +
-      "\n\025schedule_to_start_max\030\005 \001(\003\022\037\n\027schedul" +
-      "e_to_start_total\030\006 \001(\003\022\035\n\025start_to_compl" +
-      "ete_max\030\007 \001(\003\022\037\n\027start_to_complete_total" +
-      "\030\010 \001(\003\022\027\n\017total_completed\030\t \001(\003\022\025\n\rtotal" +
-      "_errored\030\n \001(\003\022\025\n\rtotal_started\030\013 \001(\003\022\027\n" +
-      "\017total_scheduled\030\014 \001(\003\"4\n\021CreateRemoteTa" +
-      "gPb\022\037\n\003tag\030\001 \001(\0132\022.littlehorse.TagPb\";\n\020" +
-      "UpdateCountedTag\022\030\n\020attribute_string\030\001 \001" +
-      "(\t\022\r\n\005count\030\002 \001(\003\"=\n\021RemoveRemoteTagPb\022\021" +
-      "\n\tstore_key\030\001 \001(\t\022\025\n\rpartition_key\030\002 \001(\t" +
-      "\"\273\001\n\020TaskClaimEventPb\022+\n\013task_run_id\030\001 \001" +
-      "(\0132\026.littlehorse.TaskRunId\022(\n\004time\030\002 \001(\013" +
-      "2\032.google.protobuf.Timestamp\022\026\n\016task_wor" +
-      "ker_id\030\003 \001(\t\022 \n\023task_worker_version\030\004 \001(" +
-      "\tH\000\210\001\001B\026\n\024_task_worker_version\"I\n\032Extern" +
-      "alEventNodeTimeoutPb\022+\n\013node_run_id\030\001 \001(" +
-      "\0132\026.littlehorse.NodeRunId\"\261\002\n\031UpdateCorr" +
-      "elationMarkerPb\022\027\n\017correlation_key\030\001 \001(\t" +
-      "\022>\n\025external_event_def_id\030\002 \001(\0132\037.little" +
-      "horse.ExternalEventDefId\0220\n\020waiting_node" +
-      "_run\030\003 \001(\0132\026.littlehorse.NodeRunId\022N\n\006ac" +
-      "tion\030\004 \001(\0162>.littlehorse.UpdateCorrelati" +
-      "onMarkerPb.CorrelationUpdateAction\"9\n\027Co" +
-      "rrelationUpdateAction\022\r\n\tCORRELATE\020\000\022\017\n\013" +
-      "UNCORRELATE\020\001\"A\n\022SleepNodeMaturedPb\022+\n\013n" +
-      "ode_run_id\030\001 \001(\0132\026.littlehorse.NodeRunId" +
-      "\"m\n\022TriggeredTaskRunPb\022/\n\020task_to_schedu" +
-      "le\030\001 \001(\0132\025.littlehorse.TaskNode\022&\n\006sourc" +
-      "e\030\002 \001(\0132\026.littlehorse.NodeRunId\";\n\025TaskA" +
-      "ttemptRetryReady\022\"\n\002id\030\001 \001(\0132\026.littlehor" +
-      "se.TaskRunId\"\364\001\n\030DeadlineReassignUserTas" +
-      "k\0229\n\013new_user_id\030\001 \001(\0132\037.littlehorse.Var" +
-      "iableAssignmentH\000\210\001\001\022<\n\016new_user_group\030\002" +
-      " \001(\0132\037.littlehorse.VariableAssignmentH\001\210" +
-      "\001\001\022-\n\tuser_task\030\004 \001(\0132\032.littlehorse.User" +
-      "TaskRunId\022\r\n\005epoch\030\005 \001(\003B\016\n\014_new_user_id" +
-      "B\021\n\017_new_user_group\"\320\002\n\tLHTimerPb\0223\n\017mat" +
-      "uration_time\030\001 \001(\0132\032.google.protobuf.Tim" +
-      "estamp\022\025\n\rpartition_key\030\002 \001(\t\022\r\n\005topic\030\003" +
-      " \001(\t\022\017\n\007payload\030\004 \001(\014\022-\n\ttenant_id\030\005 \001(\013" +
-      "2\025.littlehorse.TenantIdH\000\210\001\001\0223\n\014principa" +
-      "l_id\030\006 \001(\0132\030.littlehorse.PrincipalIdH\001\210\001" +
-      "\001\022\026\n\tstore_key\030\007 \001(\tH\002\210\001\001\022\033\n\016is_repartit" +
-      "ion\030\010 \001(\010H\003\210\001\001B\014\n\n_tenant_idB\017\n\r_princip" +
-      "al_idB\014\n\n_store_keyB\021\n\017_is_repartition\"B" +
-      "\n\034DeleteTaskWorkerGroupRequest\022\"\n\002id\030\001 \001" +
-      "(\0132\026.littlehorse.TaskDefId\"5\n\nCountedTag" +
-      "\022\030\n\020attribute_string\030\001 \001(\t\022\r\n\005count\030\002 \001(" +
-      "\003B\037\n\033io.littlehorse.common.protoP\001b\006prot" +
-      "o3"
+      "st.DeleteWfRunBookmarkH\000\210\001\001\022C\n\032retention" +
+      "_termination_time\030\003 \001(\0132\032.google.protobu" +
+      "f.TimestampH\001\210\001\001\032U\n\023DeleteWfRunBookmark\022" +
+      "\036\n\026last_thread_run_number\030\001 \001(\005\022\036\n\026last_" +
+      "node_run_position\030\002 \001(\005B\013\n\t_bookmarkB\035\n\033" +
+      "_retention_termination_time\"K\n\020Partition" +
+      "Metrics\0227\n\021metrics_by_tenant\030\001 \003(\0132\034.lit" +
+      "tlehorse.MetricsByTenant\"\205\003\n\017MetricsByTe" +
+      "nant\022(\n\ttenant_id\030\001 \001(\0132\025.littlehorse.Te" +
+      "nantId\022L\n\021lh_status_changes\030\002 \003(\01321.litt" +
+      "lehorse.MetricsByTenant.LhStatusChangesE" +
+      "ntry\022P\n\023task_status_changes\030\003 \003(\01323.litt" +
+      "lehorse.MetricsByTenant.TaskStatusChange" +
+      "sEntry\032R\n\024LhStatusChangesEntry\022\013\n\003key\030\001 " +
+      "\001(\t\022)\n\005value\030\002 \001(\0132\032.littlehorse.StatusC" +
+      "hanges:\0028\001\032T\n\026TaskStatusChangesEntry\022\013\n\003" +
+      "key\030\001 \001(\t\022)\n\005value\030\002 \001(\0132\032.littlehorse.S" +
+      "tatusChanges:\0028\001\"<\n\rStatusChanges\022+\n\007cha" +
+      "nges\030\001 \003(\0132\032.littlehorse.StatusChanged\"\320" +
+      "\001\n\rStatusChanged\022(\n\004time\030\001 \001(\0132\032.google." +
+      "protobuf.Timestamp\0221\n\tlh_status\030\002 \001(\0132\034." +
+      "littlehorse.LHStatusChangedH\000\0225\n\013task_st" +
+      "atus\030\003 \001(\0132\036.littlehorse.TaskStatusChang" +
+      "edH\000\022!\n\031first_event_to_last_delay\030\t \001(\003B" +
+      "\010\n\006status\"\205\001\n\017LHStatusChanged\0223\n\017previou" +
+      "s_status\030\001 \001(\0162\025.littlehorse.LHStatusH\000\210" +
+      "\001\001\022)\n\nnew_status\030\002 \001(\0162\025.littlehorse.LHS" +
+      "tatusB\022\n\020_previous_status\"\213\001\n\021TaskStatus" +
+      "Changed\0225\n\017previous_status\030\001 \001(\0162\027.littl" +
+      "ehorse.TaskStatusH\000\210\001\001\022+\n\nnew_status\030\002 \001" +
+      "(\0162\027.littlehorse.TaskStatusB\022\n\020_previous" +
+      "_status\"\377\002\n\024RepartitionCommandPb\022(\n\004time" +
+      "\030\001 \001(\0132\032.google.protobuf.Timestamp\022\027\n\nco" +
+      "mmand_id\030\002 \001(\tH\001\210\001\001\022;\n\021create_remote_tag" +
+      "\030\005 \001(\0132\036.littlehorse.CreateRemoteTagPbH\000" +
+      "\022;\n\021remove_remote_tag\030\006 \001(\0132\036.littlehors" +
+      "e.RemoveRemoteTagPbH\000\022?\n\024aggregate_wf_me" +
+      "trics\030\007 \001(\0132\037.littlehorse.AggregateWfMet" +
+      "ricsH\000\022C\n\026aggregate_task_metrics\030\010 \001(\0132!" +
+      ".littlehorse.AggregateTaskMetricsH\000B\025\n\023r" +
+      "epartition_commandB\r\n\013_command_id\"\226\003\n\020Ta" +
+      "skMetricUpdate\022+\n\013task_def_id\030\001 \001(\0132\026.li" +
+      "ttlehorse.TaskDefId\0220\n\014window_start\030\002 \001(" +
+      "\0132\032.google.protobuf.Timestamp\022.\n\004type\030\003 " +
+      "\001(\0162 .littlehorse.MetricsWindowLength\022\023\n" +
+      "\013num_entries\030\004 \001(\003\022\035\n\025schedule_to_start_" +
+      "max\030\005 \001(\003\022\037\n\027schedule_to_start_total\030\006 \001" +
+      "(\003\022\035\n\025start_to_complete_max\030\007 \001(\003\022\037\n\027sta" +
+      "rt_to_complete_total\030\010 \001(\003\022\027\n\017total_comp" +
+      "leted\030\t \001(\003\022\025\n\rtotal_errored\030\n \001(\003\022\025\n\rto" +
+      "tal_started\030\013 \001(\003\022\027\n\017total_scheduled\030\014 \001" +
+      "(\003\"4\n\021CreateRemoteTagPb\022\037\n\003tag\030\001 \001(\0132\022.l" +
+      "ittlehorse.TagPb\";\n\020UpdateCountedTag\022\030\n\020" +
+      "attribute_string\030\001 \001(\t\022\r\n\005count\030\002 \001(\003\"=\n" +
+      "\021RemoveRemoteTagPb\022\021\n\tstore_key\030\001 \001(\t\022\025\n" +
+      "\rpartition_key\030\002 \001(\t\"\273\001\n\020TaskClaimEventP" +
+      "b\022+\n\013task_run_id\030\001 \001(\0132\026.littlehorse.Tas" +
+      "kRunId\022(\n\004time\030\002 \001(\0132\032.google.protobuf.T" +
+      "imestamp\022\026\n\016task_worker_id\030\003 \001(\t\022 \n\023task" +
+      "_worker_version\030\004 \001(\tH\000\210\001\001B\026\n\024_task_work" +
+      "er_version\"I\n\032ExternalEventNodeTimeoutPb" +
+      "\022+\n\013node_run_id\030\001 \001(\0132\026.littlehorse.Node" +
+      "RunId\"\261\002\n\031UpdateCorrelationMarkerPb\022\027\n\017c" +
+      "orrelation_key\030\001 \001(\t\022>\n\025external_event_d" +
+      "ef_id\030\002 \001(\0132\037.littlehorse.ExternalEventD" +
+      "efId\0220\n\020waiting_node_run\030\003 \001(\0132\026.littleh" +
+      "orse.NodeRunId\022N\n\006action\030\004 \001(\0162>.littleh" +
+      "orse.UpdateCorrelationMarkerPb.Correlati" +
+      "onUpdateAction\"9\n\027CorrelationUpdateActio" +
+      "n\022\r\n\tCORRELATE\020\000\022\017\n\013UNCORRELATE\020\001\"A\n\022Sle" +
+      "epNodeMaturedPb\022+\n\013node_run_id\030\001 \001(\0132\026.l" +
+      "ittlehorse.NodeRunId\"m\n\022TriggeredTaskRun" +
+      "Pb\022/\n\020task_to_schedule\030\001 \001(\0132\025.littlehor" +
+      "se.TaskNode\022&\n\006source\030\002 \001(\0132\026.littlehors" +
+      "e.NodeRunId\";\n\025TaskAttemptRetryReady\022\"\n\002" +
+      "id\030\001 \001(\0132\026.littlehorse.TaskRunId\"\364\001\n\030Dea" +
+      "dlineReassignUserTask\0229\n\013new_user_id\030\001 \001" +
+      "(\0132\037.littlehorse.VariableAssignmentH\000\210\001\001" +
+      "\022<\n\016new_user_group\030\002 \001(\0132\037.littlehorse.V" +
+      "ariableAssignmentH\001\210\001\001\022-\n\tuser_task\030\004 \001(" +
+      "\0132\032.littlehorse.UserTaskRunId\022\r\n\005epoch\030\005" +
+      " \001(\003B\016\n\014_new_user_idB\021\n\017_new_user_group\"" +
+      "\320\002\n\tLHTimerPb\0223\n\017maturation_time\030\001 \001(\0132\032" +
+      ".google.protobuf.Timestamp\022\025\n\rpartition_" +
+      "key\030\002 \001(\t\022\r\n\005topic\030\003 \001(\t\022\017\n\007payload\030\004 \001(" +
+      "\014\022-\n\ttenant_id\030\005 \001(\0132\025.littlehorse.Tenan" +
+      "tIdH\000\210\001\001\0223\n\014principal_id\030\006 \001(\0132\030.littleh" +
+      "orse.PrincipalIdH\001\210\001\001\022\026\n\tstore_key\030\007 \001(\t" +
+      "H\002\210\001\001\022\033\n\016is_repartition\030\010 \001(\010H\003\210\001\001B\014\n\n_t" +
+      "enant_idB\017\n\r_principal_idB\014\n\n_store_keyB" +
+      "\021\n\017_is_repartition\"B\n\034DeleteTaskWorkerGr" +
+      "oupRequest\022\"\n\002id\030\001 \001(\0132\026.littlehorse.Tas" +
+      "kDefId\"5\n\nCountedTag\022\030\n\020attribute_string" +
+      "\030\001 \001(\t\022\r\n\005count\030\002 \001(\003B\037\n\033io.littlehorse." +
+      "common.protoP\001b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -515,7 +517,7 @@ public final class CommandOuterClass extends com.google.protobuf.GeneratedFile {
     internal_static_littlehorse_InternalDeleteWfRunRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_littlehorse_InternalDeleteWfRunRequest_descriptor,
-        new java.lang.String[] { "Id", "Bookmark", });
+        new java.lang.String[] { "Id", "Bookmark", "RetentionTerminationTime", });
     internal_static_littlehorse_InternalDeleteWfRunRequest_DeleteWfRunBookmark_descriptor =
       internal_static_littlehorse_InternalDeleteWfRunRequest_descriptor.getNestedTypes().get(0);
     internal_static_littlehorse_InternalDeleteWfRunRequest_DeleteWfRunBookmark_fieldAccessorTable = new
