@@ -20,6 +20,9 @@ dependencyCheck {
     // Scan resolved Gradle dependencies without additional resource or package files.
     scanSet = []
 
+    // Build tools that never ship with LittleHorse.
+    skipConfigurations.set(['checkstyle', 'spotbugs'])
+
     analyzers.assemblyEnabled.set(false)
     analyzers.nodePackage.enabled.set(false)
     analyzers.nodeAudit.enabled.set(false)
