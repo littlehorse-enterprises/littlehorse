@@ -593,13 +593,11 @@ public class LHConfig extends ConfigBase {
                 .keepAliveTimeout(getKeepaliveTimeoutMs(), TimeUnit.MILLISECONDS)
                 .keepAliveWithoutCalls(true);
 
-        Channel out = builder.build();
+        List<ClientInterceptor> interceptors = new ArrayList<>(clientInterceptors);
         if (shouldRetryOnResourceExhausted()) {
-            out = ClientInterceptors.intercept(
-                    out,
-                    Stream.concat(Stream.of(RESOURCE_EXHAUSTED_RETRY_INTERCEPTOR), clientInterceptors.stream())
-                            .collect(Collectors.toList()));
+            interceptors.add(0, RESOURCE_EXHAUSTED_RETRY_INTERCEPTOR);
         }
+        Channel out = ClientInterceptors.intercept(builder.build(), interceptors);
         createdChannels.put(hostKey, out);
         return out;
     }
