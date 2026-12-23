@@ -216,8 +216,10 @@ public class LHConfig extends ConfigBase {
     private LHConfig(LHConfigBuilder builder, ClientInterceptor... interceptors) {
         super(builder.configSource);
         typeAdapterRegistry = LHTypeAdapterRegistry.from(builder.typeAdaptersByClass);
-        clientInterceptors = builder.clientInterceptors;
-        Arrays.stream(interceptors).filter(Objects::nonNull).forEach(clientInterceptors::add);
+        clientInterceptors = Stream.concat(
+                        builder.clientInterceptors.stream(),
+                        Arrays.stream(interceptors).filter(Objects::nonNull))
+                .toList();
     }
 
     /**
@@ -259,7 +261,7 @@ public class LHConfig extends ConfigBase {
          * @return this builder
          */
         public LHConfigBuilder loadFromConfigSource(ConfigSource configSource) {
-            configSource.loadFromConfigSource(configSource);
+            this.configSource.loadFromConfigSource(configSource);
             return this;
         }
 
@@ -342,12 +344,14 @@ public class LHConfig extends ConfigBase {
          */
         public <T> LHConfigBuilder addTypeAdapter(LHTypeAdapter<T> adapter) {
             Objects.requireNonNull(adapter, "Type adapter cannot be null");
-            if (typeAdaptersByClass.containsKey(adapter.getTypeClass())) {
-                throw new IllegalArgumentException("A type adapter for "
-                        + adapter.getTypeClass().getName() + " is already registered to this worker");
+            Class<?> type = adapter.getTypeClass();
+            if (type == null) {
+                throw new IllegalArgumentException("Cannot register a type adapter with null class key");
             }
-
-            typeAdaptersByClass.put(adapter.getTypeClass(), adapter);
+            if (typeAdaptersByClass.putIfAbsent(type, adapter) != null) {
+                throw new IllegalArgumentException(
+                        "A type adapter for " + type.getName() + " is already registered to this worker");
+            }
 
             return this;
         }
@@ -567,15 +571,16 @@ public class LHConfig extends ConfigBase {
                 .keepAliveTimeout(getKeepaliveTimeoutMs(), TimeUnit.MILLISECONDS)
                 .keepAliveWithoutCalls(true);
 
-        Channel out = builder.build();
-        if (shouldRetryOnResourceExhausted()) {
-            out = ClientInterceptors.intercept(
-                    out,
-                    Stream.concat(Stream.of(RESOURCE_EXHAUSTED_RETRY_INTERCEPTOR), clientInterceptors.stream())
-                            .collect(Collectors.toList()));
-        }
+        Channel out = applyInterceptors(builder.build());
         createdChannels.put(hostKey, out);
         return out;
+    }
+
+    Channel applyInterceptors(Channel channel) {
+        if (shouldRetryOnResourceExhausted()) {
+            channel = ClientInterceptors.intercept(channel, RESOURCE_EXHAUSTED_RETRY_INTERCEPTOR);
+        }
+        return ClientInterceptors.intercept(channel, clientInterceptors);
     }
 
     /**
