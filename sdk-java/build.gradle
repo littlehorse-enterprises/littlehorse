@@ -90,7 +90,7 @@ dependencies {
     api "com.google.guava:guava:${guavaVersion}"
 
     // Utils
-    implementation 'org.apache.commons:commons-lang3:3.12.0'
+    implementation "org.apache.commons:commons-lang3:${commonsLang3Version}"
 
     // OAuth
     implementation "com.nimbusds:oauth2-oidc-sdk:${nimbusVersion}"
