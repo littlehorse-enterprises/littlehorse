@@ -1,10 +1,10 @@
 package io.littlehorse.sdk.worker.internal.util;
 
-import io.littlehorse.sdk.common.LHLibUtil;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.InputVarSubstitutionException;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
 import io.littlehorse.sdk.common.exception.TaskSchemaMismatchError;
+import io.littlehorse.sdk.common.internal.LHValueMapper;
 import io.littlehorse.sdk.common.proto.ScheduledTask;
 import io.littlehorse.sdk.common.proto.TypeDefinition;
 import io.littlehorse.sdk.common.proto.VarNameAndVal;
@@ -12,20 +12,18 @@ import io.littlehorse.sdk.common.proto.VariableDef;
 import io.littlehorse.sdk.common.proto.VariableValue;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHMapType;
 import io.littlehorse.sdk.wfsdk.internal.taskdefutil.LHTaskParameter;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
 public class VariableMapping {
 
-    private final LHTypeAdapterRegistry typeAdapterRegistry;
+    private final LHValueMapper valueMapper;
     private final String variableName;
     private final Class<?> parameterJavaType;
     private final boolean expectsNativeLHArray;
     private final boolean expectsNativeLHMap;
     private final Class<?> nativeMapKeyJavaType;
     private final Class<?> nativeMapValueJavaType;
-    private final Map<String, String> placeholderValues;
 
     public VariableMapping(
             VariableDef variableDef, LHTaskParameter lhTaskParameter, LHTypeAdapterRegistry typeAdapterRegistry)
@@ -41,8 +39,9 @@ public class VariableMapping {
             throws TaskSchemaMismatchError {
         Objects.requireNonNull(variableDef, "VariableDef cannot be null");
         Objects.requireNonNull(lhTaskParameter, "LHTaskParameter cannot be null");
-        this.typeAdapterRegistry = Objects.requireNonNull(typeAdapterRegistry, "Type adapter registry cannot be null");
-        this.placeholderValues = placeholderValues == null ? Map.of() : Map.copyOf(placeholderValues);
+        this.valueMapper = new LHValueMapper(
+                Objects.requireNonNull(typeAdapterRegistry, "Type adapter registry cannot be null"),
+                placeholderValues == null ? Map.of() : Map.copyOf(placeholderValues));
         this.variableName = variableDef.getName();
         this.parameterJavaType = lhTaskParameter.getParameterType();
         this.expectsNativeLHArray =
@@ -190,13 +189,12 @@ public class VariableMapping {
 
         try {
             if (expectsNativeLHArray && val.getValueCase() == VariableValue.ValueCase.ARRAY) {
-                return assignNativeArray(val);
+                return valueMapper.deserializeNativeArray(val, parameterJavaType);
             }
             if (expectsNativeLHMap && val.getValueCase() == VariableValue.ValueCase.MAP) {
-                return assignNativeMap(val);
+                return valueMapper.deserializeNativeMap(val, nativeMapKeyJavaType, nativeMapValueJavaType);
             }
-            Object result = LHLibUtil.varValToObj(
-                    val, this.parameterJavaType, this.typeAdapterRegistry, this.placeholderValues);
+            Object result = valueMapper.deserialize(val, parameterJavaType);
             if (result == null && parameterJavaType.isPrimitive()) {
                 throw new InputVarSubstitutionException(
                         String.format(
@@ -209,41 +207,5 @@ public class VariableMapping {
             throw new InputVarSubstitutionException(
                     "Failed serializing Java object for variable: " + taskDefParamName, e);
         }
-    }
-
-    private Object assignNativeArray(VariableValue val) throws LHSerdeException {
-        if (!parameterJavaType.isArray()) {
-            throw new LHSerdeException("Native LittleHorse arrays can only be assigned to Java array parameters.");
-        }
-
-        Class<?> componentType = parameterJavaType.getComponentType();
-        int size = val.getArray().getItemsCount();
-        Object outputArray = java.lang.reflect.Array.newInstance(componentType, size);
-
-        for (int i = 0; i < size; i++) {
-            Object item = LHLibUtil.varValToObj(val.getArray().getItems(i), componentType, typeAdapterRegistry);
-            java.lang.reflect.Array.set(outputArray, i, item);
-        }
-
-        return outputArray;
-    }
-
-    private Object assignNativeMap(VariableValue val) throws LHSerdeException {
-        if (!Map.class.isAssignableFrom(parameterJavaType)) {
-            throw new LHSerdeException("Native LittleHorse maps can only be assigned to java.util.Map parameters.");
-        }
-
-        io.littlehorse.sdk.common.proto.Map protoMap = val.getMap();
-        Map<Object, Object> result = new HashMap<>();
-
-        for (io.littlehorse.sdk.common.proto.Map.Entry entry : protoMap.getEntriesList()) {
-            Object key =
-                    LHLibUtil.varValToObj(entry.getKey(), nativeMapKeyJavaType, typeAdapterRegistry, placeholderValues);
-            Object value = LHLibUtil.varValToObj(
-                    entry.getValue(), nativeMapValueJavaType, typeAdapterRegistry, placeholderValues);
-            result.put(key, value);
-        }
-
-        return result;
     }
 }

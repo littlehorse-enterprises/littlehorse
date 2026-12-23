@@ -9,6 +9,7 @@ import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.InputVarSubstitutionException;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
 import io.littlehorse.sdk.common.exception.LHTaskException;
+import io.littlehorse.sdk.common.internal.LHValueMapper;
 import io.littlehorse.sdk.common.proto.InlineStruct;
 import io.littlehorse.sdk.common.proto.LHErrorType;
 import io.littlehorse.sdk.common.proto.LHTaskError;
@@ -44,6 +45,7 @@ public class ScheduledTaskExecutor {
     private final LittleHorseGrpc.LittleHorseBlockingStub blockingStub;
     private final LHTypeAdapterRegistry typeAdapterRegistry;
     private final TaskDef taskDef;
+    private final LHValueMapper valueMapper;
     private final Map<String, String> placeholderValues;
 
     public ScheduledTaskExecutor(
@@ -84,6 +86,7 @@ public class ScheduledTaskExecutor {
         this.typeAdapterRegistry = Objects.requireNonNull(typeAdapterRegistry, "Type adapter registry cannot be null");
         this.taskDef = taskDef;
         this.placeholderValues = placeholderValues == null ? Map.of() : Map.copyOf(placeholderValues);
+        this.valueMapper = new LHValueMapper(typeAdapterRegistry, this.placeholderValues);
     }
 
     public void doTask(
@@ -229,7 +232,7 @@ public class ScheduledTaskExecutor {
             return LHLibUtil.objToVarValAsStruct(result, returnType, typeAdapterRegistry, placeholderValues);
         }
 
-        return LHLibUtil.objToVarVal(result, returnType, typeAdapterRegistry, placeholderValues);
+        return valueMapper.serialize(result, returnType);
     }
 
     private LHMapType resolveTaskMapType(Method taskMethod) {

@@ -2,6 +2,7 @@ package io.littlehorse.sdk.worker;
 
 import io.littlehorse.sdk.common.LHLibUtil;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
+import io.littlehorse.sdk.common.internal.LHValueMapper;
 import io.littlehorse.sdk.common.proto.Checkpoint;
 import io.littlehorse.sdk.common.proto.CheckpointId;
 import io.littlehorse.sdk.common.proto.LittleHorseGrpc.LittleHorseBlockingStub;
@@ -15,6 +16,7 @@ import io.littlehorse.sdk.common.proto.TaskRunSource;
 import io.littlehorse.sdk.common.proto.UserTaskTriggerReference;
 import io.littlehorse.sdk.common.proto.WfRunId;
 import java.util.Date;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -30,7 +32,7 @@ public class WorkerContext {
     private String logOutput;
     private int checkpointsSoFarInThisRun;
     private LittleHorseBlockingStub client;
-    private final LHTypeAdapterRegistry typeAdapterRegistry;
+    private final LHValueMapper valueMapper;
 
     /**
      * Constructor for internal use by the Task Worker Library.
@@ -61,7 +63,8 @@ public class WorkerContext {
         this.logOutput = "";
         checkpointsSoFarInThisRun = 0;
         this.client = client;
-        this.typeAdapterRegistry = Objects.requireNonNull(typeAdapterRegistry, "Type adapter registry cannot be null");
+        this.valueMapper = new LHValueMapper(
+                Objects.requireNonNull(typeAdapterRegistry, "Type adapter registry cannot be null"), Map.of());
     }
 
     /**
@@ -214,7 +217,7 @@ public class WorkerContext {
                 .setCheckpointNumber(checkpointNumber)
                 .build();
         Checkpoint checkpoint = client.getCheckpoint(id);
-        return (T) LHLibUtil.varValToObj(checkpoint.getValue(), clazz, typeAdapterRegistry);
+        return (T) valueMapper.deserialize(checkpoint.getValue(), clazz);
     }
 
     private <T> T saveCheckpoint(CheckpointableFunction<T> runnable, Class<T> clazz) {
@@ -224,7 +227,7 @@ public class WorkerContext {
         PutCheckpointResponse response = client.putCheckpoint(PutCheckpointRequest.newBuilder()
                 .setTaskAttempt(scheduledTask.getAttemptNumber())
                 .setTaskRunId(scheduledTask.getTaskRunId())
-                .setValue(LHLibUtil.objToVarVal(result, clazz, typeAdapterRegistry))
+                .setValue(valueMapper.serialize(result, clazz))
                 .setLogs(checkpointContext.getLogOutput())
                 .build());
 

@@ -26,6 +26,7 @@ import io.littlehorse.sdk.worker.LHTaskMethod;
 import io.littlehorse.sdk.worker.LHType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +44,29 @@ public class VariableMappingTest {
         }
     }
 
+    @Test
+    void legacyMappingsReadJsonArraysUsingTheRawParameterClass() throws Exception {
+        var registry = LHTypeAdapterRegistry.empty();
+        var parameters = Dummy.class
+                .getDeclaredMethod("genericInputs", List.class, List.class)
+                .getParameters();
+        var inputs = List.of("[\"hello\"]", "[9007199254740993]");
+        var expected = List.of(List.of("hello"), List.of(9007199254740993L));
+        for (int i = 0; i < parameters.length; i++) {
+            var parameter = new LHTaskParameter(parameters[i], registry, Map.of());
+            var mapping = new VariableMapping(parameter.getVariableDef(), parameter, registry);
+            var task = ScheduledTask.newBuilder()
+                    .addVariables(VarNameAndVal.newBuilder()
+                            .setVarName(parameter.getVariableName())
+                            .setValue(VariableValue.newBuilder().setJsonArr(inputs.get(i))))
+                    .build();
+            assertThat(mapping.assign(task)).isEqualTo(expected.get(i));
+        }
+    }
+
     class Dummy {
+        public void genericInputs(List<CharSequence> names, List<Number> numbers) {}
+
         @LHTaskMethod("inline-param")
         public void inlineParam(@LHType(name = "customer", structDefName = "customer") InlineStruct customer) {}
 

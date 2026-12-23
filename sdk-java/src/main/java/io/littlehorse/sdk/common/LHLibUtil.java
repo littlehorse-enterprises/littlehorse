@@ -13,26 +13,17 @@ import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSerializer;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.ToNumberPolicy;
-import com.google.protobuf.ByteString;
 import com.google.protobuf.GeneratedMessage;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageOrBuilder;
 import com.google.protobuf.Timestamp;
 import com.google.protobuf.util.JsonFormat;
-import io.littlehorse.sdk.common.adapter.LHBooleanAdapter;
-import io.littlehorse.sdk.common.adapter.LHBytesAdapter;
-import io.littlehorse.sdk.common.adapter.LHDoubleAdapter;
-import io.littlehorse.sdk.common.adapter.LHIntegerAdapter;
-import io.littlehorse.sdk.common.adapter.LHJsonArrAdapter;
-import io.littlehorse.sdk.common.adapter.LHJsonObjAdapter;
-import io.littlehorse.sdk.common.adapter.LHLongAdapter;
-import io.littlehorse.sdk.common.adapter.LHStringAdapter;
 import io.littlehorse.sdk.common.adapter.LHTimestampAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
-import io.littlehorse.sdk.common.adapter.LHWfRunIdAdapter;
 import io.littlehorse.sdk.common.exception.LHJsonProcessingException;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
+import io.littlehorse.sdk.common.internal.LHValueMapper;
 import io.littlehorse.sdk.common.proto.Array;
 import io.littlehorse.sdk.common.proto.ExternalEventDefId;
 import io.littlehorse.sdk.common.proto.InlineMapDef;
@@ -53,10 +44,7 @@ import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHInlineStructDefType;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructDefType;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructProperty;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructSchema;
-import io.littlehorse.sdk.worker.LHStructDef;
-import java.beans.IntrospectionException;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -67,7 +55,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 public class LHLibUtil {
 
@@ -386,126 +373,7 @@ public class LHLibUtil {
             LHTypeAdapterRegistry typeAdapterRegistry,
             Map<String, String> placeholderValues)
             throws LHSerdeException {
-        Optional<LHTypeAdapter<?>> maybeAdapter = getTypeAdapterForClass(targetClazz, typeAdapterRegistry);
-
-        if (maybeAdapter.isPresent()) {
-            return varValToObjViaAdapter(val, maybeAdapter.get());
-        }
-
-        if (InlineStruct.class.equals(targetClazz)) {
-            if (val.getValueCase() != ValueCase.STRUCT) {
-                throw new LHSerdeException("Failed deserializing InlineStruct: expected STRUCT value");
-            }
-            return val.getStruct().getStruct();
-        }
-
-        String jsonStr = null;
-
-        switch (val.getValueCase()) {
-            case INT:
-                if (targetClazz == Long.class || targetClazz == long.class) {
-                    return val.getInt();
-                } else {
-                    return deserializeInt(val);
-                }
-            case DOUBLE:
-                if (targetClazz == Double.class || targetClazz == double.class) {
-                    return val.getDouble();
-                } else {
-                    return (float) val.getDouble();
-                }
-            case STR:
-                return val.getStr();
-            case BYTES:
-                return val.getBytes().toByteArray();
-            case BOOL:
-                return val.getBool();
-            case JSON_ARR:
-                jsonStr = val.getJsonArr();
-                break;
-            case JSON_OBJ:
-                jsonStr = val.getJsonObj();
-                break;
-            case WF_RUN_ID:
-                return val.getWfRunId();
-            case STRUCT:
-                Struct struct = val.getStruct();
-                return deserializeStructToObject(struct, targetClazz, typeAdapterRegistry, placeholderValues);
-            case ARRAY:
-                return deserializeNativeArrayToObject(val, targetClazz, typeAdapterRegistry, placeholderValues);
-            case MAP:
-                return deserializeNativeMapToObject(val, targetClazz, typeAdapterRegistry);
-            case UTC_TIMESTAMP:
-                Timestamp timestamp = val.getUtcTimestamp();
-                if (Timestamp.class.isAssignableFrom(targetClazz)) {
-                    return timestamp;
-                }
-                if (targetClazz == Instant.class) {
-                    return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
-                }
-                if (targetClazz == LocalDateTime.class) {
-                    Instant inst = Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
-                    return LocalDateTime.ofInstant(inst, ZoneId.systemDefault());
-                }
-                if (java.sql.Timestamp.class.isAssignableFrom(targetClazz)) {
-                    Instant inst = Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
-                    return new java.sql.Timestamp(inst.toEpochMilli());
-                }
-                return LHLibUtil.fromProtoTs(timestamp);
-            case VALUE_NOT_SET:
-                return null;
-        }
-
-        try {
-            return LHLibUtil.deserializeFromjson(jsonStr, targetClazz);
-        } catch (LHJsonProcessingException exn) {
-            throw new LHSerdeException(exn, "Failed deserializing VariableValue from JSON");
-        }
-    }
-
-    private static Object deserializeNativeArrayToObject(
-            VariableValue val,
-            Class<?> targetClazz,
-            LHTypeAdapterRegistry typeAdapterRegistry,
-            Map<String, String> placeholderValues)
-            throws LHSerdeException {
-        if (!targetClazz.isArray()) {
-            throw new LHSerdeException(
-                    "Failed deserializing native LittleHorse ARRAY: target class is not a Java array type.");
-        }
-
-        Class<?> componentType = targetClazz.getComponentType();
-        int size = val.getArray().getItemsCount();
-        Object outputArray = java.lang.reflect.Array.newInstance(componentType, size);
-
-        for (int i = 0; i < size; i++) {
-            Object item =
-                    varValToObj(val.getArray().getItems(i), componentType, typeAdapterRegistry, placeholderValues);
-            java.lang.reflect.Array.set(outputArray, i, item);
-        }
-
-        return outputArray;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Object deserializeNativeMapToObject(
-            VariableValue val, Class<?> targetClazz, LHTypeAdapterRegistry typeAdapterRegistry)
-            throws LHSerdeException {
-        if (!Map.class.isAssignableFrom(targetClazz)) {
-            throw new LHSerdeException(
-                    "Failed deserializing native LittleHorse MAP: target class is not a java.util.Map type.");
-        }
-
-        io.littlehorse.sdk.common.proto.Map protoMap = val.getMap();
-        Map<Object, Object> result = new HashMap<>();
-
-        for (io.littlehorse.sdk.common.proto.Map.Entry entry : protoMap.getEntriesList()) {
-            Object key = varValToRawObj(entry.getKey());
-            Object value = varValToRawObj(entry.getValue());
-            result.put(key, value);
-        }
-
-        return result;
+        return new LHValueMapper(typeAdapterRegistry, placeholderValues).deserialize(val, targetClazz);
     }
 
     public static Map<Object, Object> varValToNativeMap(
@@ -515,294 +383,8 @@ public class LHLibUtil {
             LHTypeAdapterRegistry typeAdapterRegistry,
             Map<String, String> placeholderValues)
             throws LHSerdeException {
-        if (val.getValueCase() != ValueCase.MAP) {
-            throw new LHSerdeException("Failed deserializing native LittleHorse MAP: expected MAP value.");
-        }
-
-        Map<Object, Object> result = new HashMap<>();
-        for (io.littlehorse.sdk.common.proto.Map.Entry entry : val.getMap().getEntriesList()) {
-            Object key = varValToObj(entry.getKey(), keyClass, typeAdapterRegistry, placeholderValues);
-            Object value = varValToObj(entry.getValue(), valueClass, typeAdapterRegistry, placeholderValues);
-            result.put(key, value);
-        }
-        return result;
-    }
-
-    private static int deserializeInt(VariableValue val) throws LHSerdeException {
-        try {
-            return LHVariableMapper.asInt(val);
-        } catch (IllegalArgumentException ex) {
-            throw new LHSerdeException(ex, ex.getMessage());
-        }
-    }
-
-    private static Object varValToRawObj(VariableValue val) throws LHSerdeException {
-        switch (val.getValueCase()) {
-            case INT:
-                return val.getInt();
-            case DOUBLE:
-                return val.getDouble();
-            case STR:
-                return val.getStr();
-            case BOOL:
-                return val.getBool();
-            case BYTES:
-                return val.getBytes().toByteArray();
-            case WF_RUN_ID:
-                return val.getWfRunId();
-            case VALUE_NOT_SET:
-                return null;
-            default:
-                return varValToObj(val, Object.class, LHTypeAdapterRegistry.empty());
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Object varValToObjViaAdapter(VariableValue val, LHTypeAdapter<?> adapter) throws LHSerdeException {
-        switch (adapter.getVariableType()) {
-            case STR:
-                if (!(adapter instanceof LHStringAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.STR) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected STR value");
-                }
-                return ((LHStringAdapter<Object>) adapter).fromString(val.getStr());
-            case INT:
-                if (val.getValueCase() != ValueCase.INT) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected INT value");
-                }
-
-                if (adapter instanceof LHLongAdapter) {
-                    return ((LHLongAdapter<Object>) adapter).fromLong(val.getInt());
-                }
-
-                if (adapter instanceof LHIntegerAdapter) {
-                    return ((LHIntegerAdapter<Object>) adapter).fromInteger(deserializeInt(val));
-                }
-                break;
-            case DOUBLE:
-                if (!(adapter instanceof LHDoubleAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.DOUBLE) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected DOUBLE value");
-                }
-                return ((LHDoubleAdapter<Object>) adapter).fromDouble(val.getDouble());
-            case BOOL:
-                if (!(adapter instanceof LHBooleanAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.BOOL) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected BOOL value");
-                }
-                return ((LHBooleanAdapter<Object>) adapter).fromBoolean(val.getBool());
-            case BYTES:
-                if (!(adapter instanceof LHBytesAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.BYTES) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected BYTES value");
-                }
-                return ((LHBytesAdapter<Object>) adapter)
-                        .fromBytes(val.getBytes().toByteArray());
-            case JSON_ARR:
-                if (!(adapter instanceof LHJsonArrAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.JSON_ARR) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected JSON_ARR value");
-                }
-                return ((LHJsonArrAdapter<Object>) adapter).fromJsonArr(val.getJsonArr());
-            case JSON_OBJ:
-                if (!(adapter instanceof LHJsonObjAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.JSON_OBJ) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected JSON_OBJ value");
-                }
-                return ((LHJsonObjAdapter<Object>) adapter).fromJsonObj(val.getJsonObj());
-            case WF_RUN_ID:
-                if (!(adapter instanceof LHWfRunIdAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.WF_RUN_ID) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected WF_RUN_ID value");
-                }
-                return ((LHWfRunIdAdapter<Object>) adapter).fromWfRunId(val.getWfRunId());
-            case TIMESTAMP:
-                if (!(adapter instanceof LHTimestampAdapter)) {
-                    break;
-                }
-                if (val.getValueCase() != ValueCase.UTC_TIMESTAMP) {
-                    throw new LHSerdeException("Failed deserializing object with adapter: expected TIMESTAMP value");
-                }
-                return ((LHTimestampAdapter<Object>) adapter).fromTimestamp(val.getUtcTimestamp());
-            case UNRECOGNIZED:
-            default:
-                break;
-        }
-
-        throw new LHSerdeException("Unsupported type adapter configuration for "
-                + adapter.getTypeClass().getName());
-    }
-
-    private static Object deserializeStructToObject(
-            Struct struct,
-            Class<?> clazz,
-            LHTypeAdapterRegistry typeAdapterRegistry,
-            Map<String, String> placeholderValues)
-            throws LHSerdeException {
-        LHClassType lhClassType = struct.hasStructDefId()
-                ? LHClassType.resolve(
-                        clazz, typeAdapterRegistry, placeholderValues, LHClassType.ResolutionContext.VALUE)
-                : LHClassType.resolve(
-                        clazz, typeAdapterRegistry, placeholderValues, LHClassType.ResolutionContext.STRUCT_MEMBER);
-
-        if (!(lhClassType instanceof LHStructDefType) && !(lhClassType instanceof LHInlineStructDefType)) {
-            throw new LHSerdeException("Failed deserializing Struct into class of type: " + lhClassType);
-        }
-
-        LHStructSchema.validateSelections(struct.getStruct(), LHStructSchema.definition(lhClassType));
-        try {
-            if (clazz.isRecord()) {
-                return deserializeStructToRecord(struct, clazz, lhClassType, typeAdapterRegistry, placeholderValues);
-            }
-
-            Object structObject = lhClassType.createInstance();
-            List<LHStructProperty> structProperties = lhClassType instanceof LHStructDefType
-                    ? ((LHStructDefType) lhClassType).getStructProperties()
-                    : ((LHInlineStructDefType) lhClassType).getStructProperties();
-
-            for (LHStructProperty property : structProperties) {
-                String fieldName = property.getFieldName();
-                if (property.isOneofHelper() || property.getOneofGroup() != null) {
-                    VariableValue value = oneofPropertyValue(struct, property, typeAdapterRegistry);
-                    // Omitted alternatives stay null; oneof alternatives cannot have defaults.
-                    if (value != null) property.setValueTo(structObject, value, typeAdapterRegistry, placeholderValues);
-                    continue;
-                }
-                if (!struct.getStruct().containsFields(fieldName)) {
-                    throw new LHSerdeException(
-                            null,
-                            String.format(
-                                    "Failed deserializing VariableValue into Struct because no such field [%s] exists on class [%s]",
-                                    fieldName, clazz.getName()));
-                }
-
-                VariableValue fieldValue =
-                        struct.getStruct().getFieldsMap().get(fieldName).getValue();
-
-                property.setValueTo(structObject, fieldValue, typeAdapterRegistry, placeholderValues);
-            }
-
-            return structObject;
-        } catch (InstantiationException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | InvocationTargetException
-                | NoSuchMethodException
-                | IntrospectionException
-                | SecurityException e) {
-            throw new LHSerdeException(e, "Failed deserializing Struct into Object");
-        }
-    }
-
-    private static Object deserializeStructToRecord(
-            Struct struct,
-            Class<?> clazz,
-            LHClassType lhClassType,
-            LHTypeAdapterRegistry typeAdapterRegistry,
-            Map<String, String> placeholderValues)
-            throws LHSerdeException, IntrospectionException, NoSuchMethodException, InvocationTargetException,
-                    InstantiationException, IllegalAccessException {
-        List<LHStructProperty> structProperties = lhClassType instanceof LHStructDefType
-                ? ((LHStructDefType) lhClassType).getStructProperties()
-                : ((LHInlineStructDefType) lhClassType)
-                        .getRecordReadProperties(
-                                struct.getStruct().getFieldsMap().keySet());
-        Map<String, LHStructProperty> byPropertyName = new HashMap<>();
-
-        for (LHStructProperty property : structProperties) {
-            byPropertyName.put(property.getPropertyName(), property);
-        }
-
-        RecordComponent[] recordComponents = clazz.getRecordComponents();
-        Class<?>[] canonicalArgTypes = new Class<?>[recordComponents.length];
-        Object[] canonicalArgValues = new Object[recordComponents.length];
-
-        for (int i = 0; i < recordComponents.length; i++) {
-            RecordComponent recordComponent = recordComponents[i];
-            LHStructProperty property = byPropertyName.get(recordComponent.getName());
-            canonicalArgTypes[i] = recordComponent.getType();
-
-            if (property == null) {
-                canonicalArgValues[i] = defaultValueForType(recordComponent.getType());
-                continue;
-            }
-
-            String fieldName = property.getFieldName();
-            if (property.isOneofHelper() || property.getOneofGroup() != null) {
-                VariableValue value = oneofPropertyValue(struct, property, typeAdapterRegistry);
-                canonicalArgValues[i] =
-                        value == null ? null : property.deserializeValue(value, typeAdapterRegistry, placeholderValues);
-                continue;
-            }
-            if (!struct.getStruct().containsFields(fieldName)) {
-                Set<String> availableFields = struct.getStruct().getFieldsMap().keySet();
-                throw new LHSerdeException(
-                        null,
-                        String.format(
-                                "Failed deserializing VariableValue into Struct: expected field [%s] on class [%s] not found in Struct. "
-                                        + "Available fields in Struct: %s",
-                                fieldName, clazz.getName(), availableFields));
-            }
-
-            VariableValue fieldValue =
-                    struct.getStruct().getFieldsMap().get(fieldName).getValue();
-            canonicalArgValues[i] = property.deserializeValue(fieldValue, typeAdapterRegistry, placeholderValues);
-        }
-
-        java.lang.reflect.Constructor<?> cons = clazz.getDeclaredConstructor(canonicalArgTypes);
-        return cons.newInstance(canonicalArgValues);
-    }
-
-    private static VariableValue oneofPropertyValue(
-            Struct struct, LHStructProperty property, LHTypeAdapterRegistry registry) {
-        if (!property.isOneofHelper()) {
-            return struct.getStruct().containsFields(property.getFieldName())
-                    ? struct.getStruct()
-                            .getFieldsOrThrow(property.getFieldName())
-                            .getValue()
-                    : null;
-        }
-        InlineStruct.Builder helper = InlineStruct.newBuilder();
-        LHStructSchema.definition(property.getPropertyType(registry))
-                .getFieldsMap()
-                .keySet()
-                .forEach(name -> {
-                    if (struct.getStruct().containsFields(name))
-                        helper.putFields(name, struct.getStruct().getFieldsOrThrow(name));
-                });
-        return VariableValue.newBuilder()
-                .setStruct(Struct.newBuilder().setStruct(helper))
-                .build();
-    }
-
-    // Ignored record components still need an argument for the canonical constructor.
-    private static Object defaultValueForType(Class<?> type) {
-        if (!type.isPrimitive()) return null;
-
-        if (type == boolean.class) return false;
-        if (type == byte.class) return (byte) 0;
-        if (type == char.class) return (char) 0;
-        if (type == short.class) return (short) 0;
-        if (type == int.class) return 0;
-        if (type == long.class) return 0L;
-        if (type == float.class) return 0.0f;
-        if (type == double.class) return 0.0d;
-
-        return null;
+        return new LHValueMapper(typeAdapterRegistry, placeholderValues)
+                .deserializeNativeMap(val, keyClass, valueClass);
     }
 
     public static VariableValue objToVarVal(Object o) throws LHSerdeException {
@@ -811,16 +393,7 @@ public class LHLibUtil {
 
     public static VariableValue objToVarVal(Object o, LHTypeAdapterRegistry typeAdapterRegistry)
             throws LHSerdeException {
-        if (o == null) {
-            return VariableValue.newBuilder().build();
-        }
-
-        Optional<LHTypeAdapter<?>> maybeAdapter = getTypeAdapterForClass(o.getClass(), typeAdapterRegistry);
-        if (maybeAdapter.isPresent()) {
-            return objToVarValViaAdapter(o, maybeAdapter.get());
-        }
-
-        return objToVarValWithoutTypeAdapter(o, typeAdapterRegistry);
+        return new LHValueMapper(typeAdapterRegistry, Map.of()).serialize(o, null);
     }
 
     public static VariableValue objToVarVal(Object o, Class<?> declaredClass, LHTypeAdapterRegistry typeAdapterRegistry)
@@ -834,25 +407,7 @@ public class LHLibUtil {
             LHTypeAdapterRegistry typeAdapterRegistry,
             Map<String, String> placeholderValues)
             throws LHSerdeException {
-        if (o == null) {
-            return VariableValue.newBuilder().build();
-        }
-
-        if (InlineStruct.class.equals(declaredClass)) {
-            throw new LHSerdeException(
-                    "Cannot serialize InlineStruct without StructDefId. Use inlineStructToVarVal() with a StructDefId.");
-        }
-
-        Optional<LHTypeAdapter<?>> maybeAdapter = getTypeAdapterForClass(declaredClass, typeAdapterRegistry);
-        if (!maybeAdapter.isPresent()) {
-            maybeAdapter = getTypeAdapterForClass(o.getClass(), typeAdapterRegistry);
-        }
-
-        if (maybeAdapter.isPresent()) {
-            return objToVarValViaAdapter(o, maybeAdapter.get());
-        }
-
-        return objToVarValWithoutTypeAdapter(o, typeAdapterRegistry, placeholderValues);
+        return new LHValueMapper(typeAdapterRegistry, placeholderValues).serialize(o, declaredClass);
     }
 
     public static VariableValue objToVarValAsStruct(
@@ -1005,150 +560,6 @@ public class LHLibUtil {
                     .build();
         }
         return objToVarVal(value, declaredClass, typeAdapterRegistry, placeholderValues);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static VariableValue objToVarValViaAdapter(Object o, LHTypeAdapter<?> adapter) throws LHSerdeException {
-        VariableValue.Builder out = VariableValue.newBuilder();
-
-        switch (adapter.getVariableType()) {
-            case STR:
-                if (adapter instanceof LHStringAdapter) {
-                    out.setStr(((LHStringAdapter<Object>) adapter).toString(o));
-                    return out.build();
-                }
-                break;
-            case INT:
-                if (adapter instanceof LHLongAdapter) {
-                    out.setInt(((LHLongAdapter<Object>) adapter).toLong(o));
-                    return out.build();
-                }
-
-                if (adapter instanceof LHIntegerAdapter) {
-                    out.setInt(((LHIntegerAdapter<Object>) adapter).toInteger(o));
-                    return out.build();
-                }
-                break;
-            case DOUBLE:
-                if (adapter instanceof LHDoubleAdapter) {
-                    out.setDouble(((LHDoubleAdapter<Object>) adapter).toDouble(o));
-                    return out.build();
-                }
-                break;
-            case BOOL:
-                if (adapter instanceof LHBooleanAdapter) {
-                    out.setBool(((LHBooleanAdapter<Object>) adapter).toBoolean(o));
-                    return out.build();
-                }
-                break;
-            case BYTES:
-                if (adapter instanceof LHBytesAdapter) {
-                    out.setBytes(ByteString.copyFrom(((LHBytesAdapter<Object>) adapter).toBytes(o)));
-                    return out.build();
-                }
-                break;
-            case JSON_ARR:
-                if (adapter instanceof LHJsonArrAdapter) {
-                    out.setJsonArr(((LHJsonArrAdapter<Object>) adapter).toJsonArr(o));
-                    return out.build();
-                }
-                break;
-            case JSON_OBJ:
-                if (adapter instanceof LHJsonObjAdapter) {
-                    out.setJsonObj(((LHJsonObjAdapter<Object>) adapter).toJsonObj(o));
-                    return out.build();
-                }
-                break;
-            case WF_RUN_ID:
-                if (adapter instanceof LHWfRunIdAdapter) {
-                    out.setWfRunId(((LHWfRunIdAdapter<Object>) adapter).toWfRunId(o));
-                    return out.build();
-                }
-                break;
-            case TIMESTAMP:
-                if (adapter instanceof LHTimestampAdapter) {
-                    out.setUtcTimestamp(((LHTimestampAdapter<Object>) adapter).toTimestamp(o));
-                    return out.build();
-                }
-                break;
-            case UNRECOGNIZED:
-            default:
-                break;
-        }
-
-        throw new LHSerdeException("Unsupported type adapter configuration for "
-                + adapter.getTypeClass().getName());
-    }
-
-    private static VariableValue objToVarValWithoutTypeAdapter(Object o, LHTypeAdapterRegistry typeAdapterRegistry)
-            throws LHSerdeException {
-        return objToVarValWithoutTypeAdapter(o, typeAdapterRegistry, Map.of());
-    }
-
-    private static VariableValue objToVarValWithoutTypeAdapter(
-            Object o, LHTypeAdapterRegistry typeAdapterRegistry, Map<String, String> placeholderValues)
-            throws LHSerdeException {
-        if (o instanceof VariableValue) return (VariableValue) o;
-        if (o instanceof InlineStruct) {
-            throw new LHSerdeException(
-                    "Cannot serialize InlineStruct without StructDefId. Use inlineStructToVarVal() with a StructDefId.");
-        }
-
-        VariableValue.Builder out = VariableValue.newBuilder();
-        if (o == null) {
-            // nothing to do
-        } else if (Long.class.isAssignableFrom(o.getClass())) {
-            out.setInt((Long) o);
-        } else if (Integer.class.isAssignableFrom(o.getClass())) {
-            out.setInt((Integer) o);
-        } else if (Double.class.isAssignableFrom(o.getClass())) {
-            out.setDouble((Double) o);
-        } else if (Float.class.isAssignableFrom(o.getClass())) {
-            out.setDouble((Float) o);
-        } else if (o instanceof String) {
-            out.setStr((String) o);
-        } else if (o instanceof Boolean) {
-            out.setBool((Boolean) o);
-        } else if (o instanceof byte[]) {
-            out.setBytes(ByteString.copyFrom((byte[]) o));
-        } else if (o instanceof WfRunId) {
-            out.setWfRunId((WfRunId) o);
-        } else if (o.getClass().isAnnotationPresent(LHStructDef.class)) {
-            out.setStruct(serializeToStruct(o, typeAdapterRegistry, placeholderValues));
-        } else if (o instanceof Instant) {
-            out.setUtcTimestamp(fromInstant((Instant) o));
-        } else if (o instanceof Timestamp) {
-            out.setUtcTimestamp((Timestamp) o);
-        } else if (o instanceof LocalDateTime) {
-            Instant inst = ((LocalDateTime) o).atZone(ZoneId.systemDefault()).toInstant();
-            out.setUtcTimestamp(fromInstant(inst));
-        } else if (o instanceof Date) {
-            out.setUtcTimestamp(fromDate((Date) o));
-        } else {
-            // At this point, all we can do is try to make it a JSON type.
-            JsonResult jsonResult = LHLibUtil.serializeToJson(o);
-
-            switch (jsonResult.getType()) {
-                case ARRAY:
-                    out.setJsonArr(jsonResult.getJsonStr());
-                    break;
-                case OBJECT:
-                    out.setJsonObj(jsonResult.getJsonStr());
-                    break;
-                case PRIMITIVE:
-                    // Trims the quotes off the string
-                    out.setStr(jsonResult
-                            .getJsonStr()
-                            .substring(1, jsonResult.getJsonStr().length() - 1));
-                    break;
-                case NULL:
-                    break;
-                default:
-                    throw new LHSerdeException("Failed serializing object to Json: " + o.toString());
-            }
-        }
-
-        return out.build();
     }
 
     /**
