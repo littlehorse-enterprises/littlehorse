@@ -138,6 +138,10 @@ final class LHStructReader {
         }
 
         java.lang.reflect.Constructor<?> cons = clazz.getDeclaredConstructor(canonicalArgTypes);
+        // Moving the reader out of sdk.common must not hide package-private canonical constructors.
+        if (!cons.canAccess(null)) {
+            cons.trySetAccessible();
+        }
         return cons.newInstance(canonicalArgValues);
     }
 

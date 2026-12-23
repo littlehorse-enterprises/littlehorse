@@ -123,6 +123,9 @@ public final class LHValueMapper {
     }
 
     public Object deserializeNativeArray(VariableValue val, Class<?> targetClazz) {
+        if (val.getValueCase() != ValueCase.ARRAY) {
+            throw new LHSerdeException("Failed deserializing native LittleHorse ARRAY: expected ARRAY value.");
+        }
         if (!targetClazz.isArray()) {
             throw new LHSerdeException(
                     "Failed deserializing native LittleHorse ARRAY: target class is not a Java array type.");

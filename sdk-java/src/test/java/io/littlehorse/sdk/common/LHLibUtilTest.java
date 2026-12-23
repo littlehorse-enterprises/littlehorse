@@ -8,6 +8,7 @@ import io.littlehorse.sdk.common.adapter.LHIntegerAdapter;
 import io.littlehorse.sdk.common.adapter.LHStringAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
+import io.littlehorse.sdk.common.internal.LHValueMapper;
 import io.littlehorse.sdk.common.proto.Array;
 import io.littlehorse.sdk.common.proto.InlineMapDef;
 import io.littlehorse.sdk.common.proto.InlineStruct;
@@ -33,6 +34,29 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 public class LHLibUtilTest {
+    @LHStructDef("record-address")
+    public record AddressForWrite(String street) {}
+
+    @LHStructDef("record-address")
+    record PackageAddress(String street) {}
+
+    @Test
+    void readsPackagePrivateRecordInOriginalPackage() {
+        var value = LHLibUtil.objToVarVal(new AddressForWrite("Main"));
+        assertThat(LHLibUtil.varValToObj(value, PackageAddress.class)).isEqualTo(new PackageAddress("Main"));
+    }
+
+    @Test
+    void rejectsNonArrayValuesInsteadOfReturningAnEmptyNativeArray() {
+        var mapper = new LHValueMapper(LHTypeAdapterRegistry.empty(), Map.of());
+        for (var value : List.of(
+                VariableValue.getDefaultInstance(),
+                VariableValue.newBuilder().setStr("text").build())) {
+            assertThatThrownBy(() -> mapper.deserializeNativeArray(value, String[].class))
+                    .isInstanceOf(LHSerdeException.class)
+                    .hasMessageContaining("expected ARRAY");
+        }
+    }
 
     @Test
     void shouldParseParentWfRunId() {
