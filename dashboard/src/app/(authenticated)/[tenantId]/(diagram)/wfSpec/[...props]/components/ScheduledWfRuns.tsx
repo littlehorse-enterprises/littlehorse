@@ -5,7 +5,7 @@ import { FUTURE_TIME_RANGES, TimeRange } from '@/app/constants'
 import { utcToLocalDateTime } from '@/app/utils'
 import { getCronTimeWindow } from '@/app/utils/getCronTimeWindow'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { parseExpression } from 'cron-parser'
+import { CronExpressionParser } from 'cron-parser'
 import { WfSpec } from 'littlehorse-client/proto'
 import { ClockIcon, RefreshCwIcon } from 'lucide-react'
 import { useParams } from 'next/navigation'
@@ -38,8 +38,8 @@ export const ScheduledWfRuns = (spec: WfSpec) => {
           return timeWindow && timeWindow <= currentWindow
         })
         .sort((a, b) => {
-          const timeA = parseExpression(a.cronExpression).next().toDate().getTime()
-          const timeB = parseExpression(b.cronExpression).next().toDate().getTime()
+          const timeA = CronExpressionParser.parse(a.cronExpression).next().toDate().getTime()
+          const timeB = CronExpressionParser.parse(b.cronExpression).next().toDate().getTime()
           return timeA - timeB
         }),
     [currentWindow, scheduledWfRuns]
@@ -87,7 +87,11 @@ export const ScheduledWfRuns = (spec: WfSpec) => {
             <p>{scheduledWfRun.id?.id}</p>
             <div className="flex items-center gap-2 rounded-md bg-gray-200 p-1 text-sm">
               <ClockIcon className="h-5 w-5 fill-none stroke-black" />
-              <p>{utcToLocalDateTime(parseExpression(scheduledWfRun.cronExpression).next().toDate().toISOString())}</p>
+              <p>
+                {utcToLocalDateTime(
+                  CronExpressionParser.parse(scheduledWfRun.cronExpression).next().toDate().toISOString()
+                )}
+              </p>
             </div>
           </SelectionLink>
         ))}
