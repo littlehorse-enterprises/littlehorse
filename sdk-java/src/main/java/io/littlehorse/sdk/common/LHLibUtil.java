@@ -406,7 +406,7 @@ public class LHLibUtil {
                 if (targetClazz == Long.class || targetClazz == long.class) {
                     return val.getInt();
                 } else {
-                    return (int) val.getInt();
+                    return deserializeInt(val);
                 }
             case DOUBLE:
                 if (targetClazz == Double.class || targetClazz == double.class) {
@@ -528,6 +528,14 @@ public class LHLibUtil {
         return result;
     }
 
+    private static int deserializeInt(VariableValue val) throws LHSerdeException {
+        try {
+            return LHVariableMapper.asInt(val);
+        } catch (IllegalArgumentException ex) {
+            throw new LHSerdeException(ex, ex.getMessage());
+        }
+    }
+
     private static Object varValToRawObj(VariableValue val) throws LHSerdeException {
         switch (val.getValueCase()) {
             case INT:
@@ -570,7 +578,7 @@ public class LHLibUtil {
                 }
 
                 if (adapter instanceof LHIntegerAdapter) {
-                    return ((LHIntegerAdapter<Object>) adapter).fromInteger((int) val.getInt());
+                    return ((LHIntegerAdapter<Object>) adapter).fromInteger(deserializeInt(val));
                 }
                 break;
             case DOUBLE:
