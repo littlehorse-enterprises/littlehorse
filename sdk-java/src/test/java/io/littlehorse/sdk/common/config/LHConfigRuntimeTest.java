@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
@@ -87,6 +89,55 @@ class LHConfigRuntimeTest {
             assertThat(config.getFutureStub().getChannel())
                     .isSameAs(config.getBlockingStub().getChannel());
             verify(builder).build();
+        }
+    }
+
+    @Test
+    void requestingAStubDuringSubclassSetupFailsBeforeCreatingATransport() {
+        try (var factory = mockStatic(ManagedChannelBuilder.class)) {
+            mockChannels(factory);
+            assertThatThrownBy(() -> new LHConfig(Map.of()) {
+                        @Override
+                        protected void doSetup() {
+                            getBlockingStub();
+                        }
+                    })
+                    .isInstanceOf(NullPointerException.class);
+            factory.verifyNoInteractions();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void closesOnlyTheFailedTransportAndAllowsRetryAfterInterceptorSetupFails(boolean shutdownFails) {
+        var failure = new IllegalStateException("retry settings unavailable");
+        var config = new LHConfig(Map.of()) {
+            private boolean first = true;
+
+            @Override
+            public boolean shouldRetryOnResourceExhausted() {
+                if (first) {
+                    first = false;
+                    throw failure;
+                }
+                return false;
+            }
+        };
+        try (var factory = mockStatic(ManagedChannelBuilder.class)) {
+            var builder = mockChannels(factory);
+            var failed = mock(ManagedChannel.class);
+            var replacement = mock(ManagedChannel.class);
+            when(builder.build()).thenReturn(failed, replacement);
+            var cleanupFailure = new IllegalStateException("shutdown failed");
+            if (shutdownFails) when(failed.shutdownNow()).thenThrow(cleanupFailure);
+
+            assertThatThrownBy(config::getBlockingStub).isSameAs(failure);
+            verify(failed).shutdownNow();
+            if (shutdownFails) assertThat(failure.getSuppressed()).containsExactly(cleanupFailure);
+            assertThat(config.getAsyncStub().getChannel()).isSameAs(replacement);
+            assertThat(config.getFutureStub().getChannel()).isSameAs(replacement);
+            verify(builder, times(2)).build();
+            verify(replacement, never()).shutdownNow();
         }
     }
 

@@ -76,9 +76,18 @@ final class LHClientRuntime {
                 .keepAliveWithoutCalls(true);
 
         ManagedChannel transport = builder.build();
-        Channel channel = config.applyInterceptors(transport);
-        channels.put(hostKey, new Connection(transport, channel));
-        return channel;
+        try {
+            Channel channel = config.applyInterceptors(transport);
+            channels.put(hostKey, new Connection(transport, channel));
+            return channel;
+        } catch (RuntimeException | Error failure) {
+            try {
+                transport.shutdownNow();
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
     }
 
     CallCredentials oauthCredentials() {

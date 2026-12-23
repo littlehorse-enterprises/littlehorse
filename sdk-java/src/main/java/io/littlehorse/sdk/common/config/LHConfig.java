@@ -518,6 +518,12 @@ public class LHConfig extends ConfigBase {
         }
     }
 
+    private Channel getChannel(String host, int port) {
+        // doSetup() can initialize OAuth, but stubs require the interceptor list from the constructor.
+        Objects.requireNonNull(clientInterceptors, "Cannot create a stub before LHConfig construction completes");
+        return runtime().getChannel(this, host, port);
+    }
+
     Channel applyInterceptors(Channel channel) {
         if (shouldRetryOnResourceExhausted()) {
             channel = ClientInterceptors.intercept(channel, RESOURCE_EXHAUSTED_RETRY_INTERCEPTOR);
@@ -529,18 +535,18 @@ public class LHConfig extends ConfigBase {
      * Get a blocking stub with the application defaults
      */
     private LittleHorseBlockingStub getBaseBlockingStub(String host, int port) {
-        return LittleHorseGrpc.newBlockingStub(runtime().getChannel(this, host, port));
+        return LittleHorseGrpc.newBlockingStub(getChannel(host, port));
     }
 
     private LittleHorseGrpc.LittleHorseFutureStub getBaseFutureStub(String host, int port) {
-        return LittleHorseGrpc.newFutureStub(runtime().getChannel(this, host, port));
+        return LittleHorseGrpc.newFutureStub(getChannel(host, port));
     }
 
     /**
      * Get a async stub with the application defaults
      */
     private LittleHorseStub getBaseAsyncStub(String host, int port) {
-        return LittleHorseGrpc.newStub(runtime().getChannel(this, host, port));
+        return LittleHorseGrpc.newStub(getChannel(host, port));
     }
 
     /**
