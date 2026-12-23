@@ -5,17 +5,10 @@ import io.grpc.Channel;
 import io.grpc.ClientInterceptor;
 import io.grpc.ClientInterceptors;
 import io.grpc.CompositeCallCredentials;
-import io.grpc.Grpc;
-import io.grpc.ManagedChannelBuilder;
-import io.grpc.TlsChannelCredentials;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
-import io.littlehorse.sdk.common.auth.OAuthClient;
-import io.littlehorse.sdk.common.auth.OAuthConfig;
-import io.littlehorse.sdk.common.auth.OAuthCredentialsProvider;
 import io.littlehorse.sdk.common.auth.TenantMetadataProvider;
 import io.littlehorse.sdk.common.config.retryinterceptor.ResourceExhaustedRetryInterceptor;
-import io.littlehorse.sdk.common.exception.LHMisconfigurationException;
 import io.littlehorse.sdk.common.proto.LittleHorseGrpc;
 import io.littlehorse.sdk.common.proto.LittleHorseGrpc.LittleHorseBlockingStub;
 import io.littlehorse.sdk.common.proto.LittleHorseGrpc.LittleHorseFutureStub;
@@ -24,12 +17,9 @@ import io.littlehorse.sdk.common.proto.TaskDef;
 import io.littlehorse.sdk.common.proto.TaskDefId;
 import io.littlehorse.sdk.common.proto.TenantId;
 import java.io.File;
-import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,13 +27,10 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import lombok.extern.slf4j.Slf4j;
 
-/** This class is used to configure the LHClient class. */
-@Slf4j
+/** Configuration for LittleHorse clients and Task Workers. */
 public class LHConfig extends ConfigBase {
 
     private static final ResourceExhaustedRetryInterceptor RESOURCE_EXHAUSTED_RETRY_INTERCEPTOR =
@@ -124,7 +111,7 @@ public class LHConfig extends ConfigBase {
     /** Defines inflight request per polling thread */
     public static final String INFLIGHT_TASKS_KEY = ConfigKeys.LHC_INFLIGHT_TASKS.name();
 
-    private static final String DEFAULT_PROTOCOL = "PLAINTEXT";
+    static final String DEFAULT_PROTOCOL = "PLAINTEXT";
 
     /**
      * Returns a set of all config names.
@@ -135,11 +122,7 @@ public class LHConfig extends ConfigBase {
         return Arrays.stream(ConfigKeys.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }
 
-    private final Map<String, Channel> createdChannels = new HashMap<>();
-
-    private OAuthClient oauthClient;
-    private OAuthConfig oauthConfig;
-    private OAuthCredentialsProvider oauthCredentialsProvider;
+    private LHClientRuntime runtime;
     private final LHTypeAdapterRegistry typeAdapterRegistry;
     private final List<ClientInterceptor> clientInterceptors;
 
@@ -512,7 +495,7 @@ public class LHConfig extends ConfigBase {
 
     private CallCredentials getCredentials(TenantId tenantId) {
         if (isOauth()) {
-            return new CompositeCallCredentials(oauthCredentialsProvider, new TenantMetadataProvider(tenantId));
+            return new CompositeCallCredentials(runtime().oauthCredentials(), new TenantMetadataProvider(tenantId));
         } else {
             return new TenantMetadataProvider(tenantId);
         }
@@ -522,58 +505,12 @@ public class LHConfig extends ConfigBase {
         return getCredentials(getTenantId());
     }
 
-    /**
-     * Returns a gRPC channel for the specified host/port combination.
-     *
-     * @param host The host to connect to.
-     * @param port the port to connect to.
-     * @return a gRPC channel for that specified host/port combo.
-     */
-    private Channel getChannel(String host, int port) {
-        String hostKey = host + ":" + port;
-        if (createdChannels.containsKey(hostKey)) {
-            return createdChannels.get(hostKey);
+    // ConfigBase can invoke isOauth() via doSetup() before LHConfig's field initializers run.
+    private synchronized LHClientRuntime runtime() {
+        if (runtime == null) {
+            runtime = new LHClientRuntime();
         }
-
-        ManagedChannelBuilder<?> builder;
-
-        String caCertFile = getOrSetDefault(CA_CERT_KEY, null);
-        String clientCertFile = getOrSetDefault(CLIENT_CERT_KEY, null);
-        String clientKeyFile = getOrSetDefault(CLIENT_KEY_KEY, null);
-
-        if (DEFAULT_PROTOCOL.equals(getApiProtocol())) {
-            log.warn("Using insecure channel!");
-            builder = ManagedChannelBuilder.forAddress(host, port).usePlaintext();
-        } else {
-            log.info("Using secure connection!");
-            TlsChannelCredentials.Builder tlsBuilder = TlsChannelCredentials.newBuilder();
-
-            if (caCertFile != null) {
-                try {
-                    tlsBuilder.trustManager(new File(caCertFile));
-                } catch (IOException e) {
-                    throw new LHMisconfigurationException("Error accessing to certificate", e);
-                }
-            }
-
-            if (clientCertFile != null && clientKeyFile != null) {
-                log.info("Using mtls!");
-                try {
-                    tlsBuilder.keyManager(new File(clientCertFile), new File(clientKeyFile));
-                } catch (IOException e) {
-                    throw new LHMisconfigurationException("Error accessing to certificate", e);
-                }
-            }
-
-            builder = Grpc.newChannelBuilderForAddress(host, port, tlsBuilder.build());
-        }
-        builder = builder.keepAliveTime(getKeepaliveTimeMs(), TimeUnit.MILLISECONDS)
-                .keepAliveTimeout(getKeepaliveTimeoutMs(), TimeUnit.MILLISECONDS)
-                .keepAliveWithoutCalls(true);
-
-        Channel out = applyInterceptors(builder.build());
-        createdChannels.put(hostKey, out);
-        return out;
+        return runtime;
     }
 
     Channel applyInterceptors(Channel channel) {
@@ -587,18 +524,18 @@ public class LHConfig extends ConfigBase {
      * Get a blocking stub with the application defaults
      */
     private LittleHorseBlockingStub getBaseBlockingStub(String host, int port) {
-        return LittleHorseGrpc.newBlockingStub(getChannel(host, port));
+        return LittleHorseGrpc.newBlockingStub(runtime().getChannel(this, host, port));
     }
 
     private LittleHorseGrpc.LittleHorseFutureStub getBaseFutureStub(String host, int port) {
-        return LittleHorseGrpc.newFutureStub(getChannel(host, port));
+        return LittleHorseGrpc.newFutureStub(runtime().getChannel(this, host, port));
     }
 
     /**
      * Get a async stub with the application defaults
      */
     private LittleHorseStub getBaseAsyncStub(String host, int port) {
-        return LittleHorseGrpc.newStub(getChannel(host, port));
+        return LittleHorseGrpc.newStub(runtime().getChannel(this, host, port));
     }
 
     /**
@@ -694,40 +631,7 @@ public class LHConfig extends ConfigBase {
      * @return true when OAuth config is complete; false otherwise
      */
     public boolean isOauth() {
-        String clientId = getOrSetDefault(OAUTH_CLIENT_ID_KEY, null);
-        String clientSecret = getOrSetDefault(OAUTH_CLIENT_SECRET_KEY, null);
-        String tokenEndpointUrl = getOrSetDefault(OAUTH_ACCESS_TOKEN_URL_KEY, null);
-
-        if (clientId == null && clientSecret == null && tokenEndpointUrl == null) {
-            log.debug("OAuth is disable");
-            return false;
-        }
-
-        if (clientId == null || clientSecret == null || tokenEndpointUrl == null) {
-            throw new IllegalArgumentException("OAuth Configuration is Missing");
-        }
-
-        log.debug("OAuth is enable");
-
-        if (oauthConfig == null) {
-            String caCert = getOrSetDefault(OAUTH_CA_CERT_KEY, null);
-            oauthConfig = OAuthConfig.builder()
-                    .tokenEndpointURI(URI.create(tokenEndpointUrl))
-                    .clientId(clientId)
-                    .clientSecret(clientSecret)
-                    .caCert(caCert == null ? null : new File(caCert))
-                    .build();
-        }
-
-        if (oauthClient == null) {
-            oauthClient = new OAuthClient(oauthConfig);
-        }
-
-        if (oauthCredentialsProvider == null) {
-            oauthCredentialsProvider = new OAuthCredentialsProvider(oauthClient);
-        }
-
-        return true;
+        return runtime().isOauth(this);
     }
 
     @Override
