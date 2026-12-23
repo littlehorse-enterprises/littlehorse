@@ -32,7 +32,9 @@ public class BasicExample {
         File configPath = Path.of(System.getProperty("user.home"), ".config/littlehorse.config")
                 .toFile();
         if (configPath.exists()) {
-            props.load(new FileInputStream(configPath));
+            try (var input = new FileInputStream(configPath)) {
+                props.load(input);
+            }
         }
         return props;
     }
@@ -47,23 +49,14 @@ public class BasicExample {
     }
 
     public static void main(String[] args) throws IOException {
-        // Let's prepare the configurations
-        Properties props = getConfigProps();
-        LHConfig config = new LHConfig(props);
-
-        // New workflow
+        // Build once so registration and the worker reuse the channel for the same endpoint.
+        LHConfig config =
+                LHConfig.newBuilder().loadFromProperties(getConfigProps()).build();
         Workflow workflow = getWorkflow(config);
-
-        // New worker
         LHTaskWorker worker = getTaskWorker(config);
 
-        // Register task
         worker.registerTaskDef();
-
-        // Register a workflow
         workflow.registerWfSpec(config.getBlockingStub());
-
-        // Run the worker
         worker.start();
     }
 }
