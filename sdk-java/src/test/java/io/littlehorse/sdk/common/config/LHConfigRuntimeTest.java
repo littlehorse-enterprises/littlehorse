@@ -50,6 +50,21 @@ class LHConfigRuntimeTest {
     }
 
     @Test
+    void firstOAuthCheckDoesNotRequireTheConfigMonitorWhenLookupIsUnsynchronized() throws Exception {
+        var config = new LHConfig(Map.of()) {
+            @Override
+            protected String getOrSetDefault(String key, String defaultVal) {
+                return props.getProperty(key, defaultVal);
+            }
+        };
+
+        synchronized (config) {
+            var future = CompletableFuture.supplyAsync(config::isOauth);
+            assertThat(future.get(5, TimeUnit.SECONDS)).isFalse();
+        }
+    }
+
+    @Test
     void cachedStubWithExplicitTenantDoesNotRequireTheConfigMonitor() throws Exception {
         var config = new LHConfig(Map.of()) {
             @Override

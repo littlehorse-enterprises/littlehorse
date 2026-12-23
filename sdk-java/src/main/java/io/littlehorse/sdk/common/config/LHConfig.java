@@ -204,6 +204,8 @@ public class LHConfig extends ConfigBase {
                         builder.clientInterceptors.stream(),
                         Arrays.stream(interceptors).filter(Objects::nonNull))
                 .toList();
+        // Initialize or reuse the runtime here so its first lookup after construction avoids locking.
+        runtime();
     }
 
     /**
