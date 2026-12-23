@@ -29,7 +29,6 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -136,7 +135,7 @@ public class LHConfig extends ConfigBase {
         return Arrays.stream(ConfigKeys.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }
 
-    private Map<String, Channel> createdChannels;
+    private final Map<String, Channel> createdChannels = new HashMap<>();
 
     private OAuthClient oauthClient;
     private OAuthConfig oauthConfig;
@@ -146,10 +145,7 @@ public class LHConfig extends ConfigBase {
 
     /** Creates an LHConfig. Loads default values for config from env vars. */
     public LHConfig() {
-        super();
-        createdChannels = new HashMap<>();
-        typeAdapterRegistry = LHTypeAdapterRegistry.empty();
-        clientInterceptors = Collections.emptyList();
+        this(newBuilder().loadFromEnvVariables());
     }
 
     /**
@@ -170,11 +166,7 @@ public class LHConfig extends ConfigBase {
      *     entries are ignored.
      */
     public LHConfig(Properties props, ClientInterceptor... clientInterceptors) {
-        super(props);
-        this.createdChannels = new HashMap<>();
-        this.typeAdapterRegistry = LHTypeAdapterRegistry.empty();
-        this.clientInterceptors =
-                Stream.of(clientInterceptors).filter(Objects::nonNull).collect(Collectors.toList());
+        this(newBuilder().loadFromProperties(props), clientInterceptors);
     }
 
     /**
@@ -196,11 +188,7 @@ public class LHConfig extends ConfigBase {
      *     entries are ignored.
      */
     public LHConfig(Path propLocation, ClientInterceptor... clientInterceptors) {
-        super(propLocation);
-        createdChannels = new HashMap<>();
-        typeAdapterRegistry = LHTypeAdapterRegistry.empty();
-        this.clientInterceptors =
-                Stream.of(clientInterceptors).filter(Objects::nonNull).collect(Collectors.toList());
+        this(newBuilder().loadFromPropertiesFile(propLocation), clientInterceptors);
     }
 
     /**
@@ -222,21 +210,14 @@ public class LHConfig extends ConfigBase {
      *     entries are ignored.
      */
     public LHConfig(String propLocation, ClientInterceptor... clientInterceptors) {
-        super(propLocation);
-        createdChannels = new HashMap<>();
-        typeAdapterRegistry = LHTypeAdapterRegistry.empty();
-        this.clientInterceptors =
-                Stream.of(clientInterceptors).filter(Objects::nonNull).collect(Collectors.toList());
+        this(newBuilder().loadFromPropertiesFile(propLocation), clientInterceptors);
     }
 
-    private LHConfig(
-            ConfigSource configSource,
-            LHTypeAdapterRegistry typeAdapterRegistry,
-            List<ClientInterceptor> clientInterceptors) {
-        super(configSource);
-        createdChannels = new HashMap<>();
-        this.typeAdapterRegistry = Objects.requireNonNull(typeAdapterRegistry, "Type adapter registry cannot be null");
-        this.clientInterceptors = clientInterceptors;
+    private LHConfig(LHConfigBuilder builder, ClientInterceptor... interceptors) {
+        super(builder.configSource);
+        typeAdapterRegistry = LHTypeAdapterRegistry.from(builder.typeAdaptersByClass);
+        clientInterceptors = builder.clientInterceptors;
+        Arrays.stream(interceptors).filter(Objects::nonNull).forEach(clientInterceptors::add);
     }
 
     /**
@@ -254,7 +235,7 @@ public class LHConfig extends ConfigBase {
     public static class LHConfigBuilder {
 
         private final ConfigSource configSource = ConfigSource.newSource();
-        private Map<Class<?>, LHTypeAdapter<?>> typeAdaptersByClass = new LinkedHashMap<>();
+        private final Map<Class<?>, LHTypeAdapter<?>> typeAdaptersByClass = new LinkedHashMap<>();
         private final List<ClientInterceptor> clientInterceptors = new ArrayList<>();
 
         /** Default constructor for the builder. */
@@ -377,10 +358,7 @@ public class LHConfig extends ConfigBase {
          * @return a new LHConfig instance
          */
         public LHConfig build() {
-            return new LHConfig(
-                    configSource,
-                    LHTypeAdapterRegistry.from(new LinkedHashMap<>(typeAdaptersByClass)),
-                    clientInterceptors);
+            return new LHConfig(this);
         }
     }
 
@@ -402,11 +380,7 @@ public class LHConfig extends ConfigBase {
      *     entries are ignored.
      */
     public LHConfig(Map<String, Object> configs, ClientInterceptor... clientInterceptors) {
-        super(configs);
-        createdChannels = new HashMap<>();
-        typeAdapterRegistry = LHTypeAdapterRegistry.empty();
-        this.clientInterceptors =
-                Stream.of(clientInterceptors).filter(Objects::nonNull).collect(Collectors.toList());
+        this(newBuilder().loadFromMap(configs), clientInterceptors);
     }
 
     /**
