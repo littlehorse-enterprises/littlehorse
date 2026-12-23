@@ -122,7 +122,8 @@ public class LHConfig extends ConfigBase {
         return Arrays.stream(ConfigKeys.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }
 
-    private LHClientRuntime runtime;
+    // ConfigBase may call isOauth() from doSetup(). A field initializer would overwrite that runtime.
+    private volatile LHClientRuntime runtime;
     private final LHTypeAdapterRegistry typeAdapterRegistry;
     private final List<ClientInterceptor> clientInterceptors;
 
@@ -505,12 +506,16 @@ public class LHConfig extends ConfigBase {
         return getCredentials(getTenantId());
     }
 
-    // ConfigBase can invoke isOauth() via doSetup() before LHConfig's field initializers run.
-    private synchronized LHClientRuntime runtime() {
-        if (runtime == null) {
-            runtime = new LHClientRuntime();
+    private LHClientRuntime runtime() {
+        LHClientRuntime current = runtime;
+        if (current != null) return current;
+
+        synchronized (this) {
+            if (runtime == null) {
+                runtime = new LHClientRuntime();
+            }
+            return runtime;
         }
-        return runtime;
     }
 
     Channel applyInterceptors(Channel channel) {

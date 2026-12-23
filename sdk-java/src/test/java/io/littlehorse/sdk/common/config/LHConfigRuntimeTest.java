@@ -14,11 +14,19 @@ import io.littlehorse.sdk.common.auth.TokenStatus;
 import io.littlehorse.sdk.common.proto.TenantId;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 class LHConfigRuntimeTest {
+    private static final Map<String, Object> OAUTH_SETTINGS = Map.of(
+            LHConfig.OAUTH_CLIENT_ID_KEY, "client",
+            LHConfig.OAUTH_CLIENT_SECRET_KEY, "test-secret",
+            LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY, "https://example.invalid/token",
+            LHConfig.TENANT_ID_KEY, "default-tenant");
+
     @Test
     void reusesChannelsAcrossStubTypesOnlyWithinOneConfigAndEndpoint() {
         var builder = LHConfig.newBuilder()
@@ -36,6 +44,26 @@ class LHConfigRuntimeTest {
             assertThat(config.getBlockingStub("bootstrap", 2024).getChannel()).isNotSameAs(channel);
             assertThat(other.getFutureStub().getChannel()).isNotSameAs(channel);
             verify(channelBuilder, times(4)).build();
+        }
+    }
+
+    @Test
+    void cachedStubWithExplicitTenantDoesNotRequireTheConfigMonitor() throws Exception {
+        var config = new LHConfig(Map.of()) {
+            @Override
+            public boolean isOauth() {
+                return false;
+            }
+        };
+        var tenant = TenantId.newBuilder().setId("tenant").build();
+        try (var factory = mockStatic(ManagedChannelBuilder.class)) {
+            mockChannels(factory);
+            var channel = config.getBlockingStub("worker", 2023, tenant).getChannel();
+            // This overload and OAuth override avoid synchronized default lookups.
+            synchronized (config) {
+                var future = CompletableFuture.supplyAsync(() -> config.getFutureStub("worker", 2023, tenant));
+                assertThat(future.get(5, TimeUnit.SECONDS).getChannel()).isSameAs(channel);
+            }
         }
     }
 
@@ -79,13 +107,26 @@ class LHConfigRuntimeTest {
     }
 
     @Test
+    void keepsOAuthClientInitializedDuringSubclassSetup() {
+        try (var clients = mockConstruction(OAuthClient.class);
+                var factory = mockStatic(ManagedChannelBuilder.class)) {
+            mockChannels(factory);
+            var config = new LHConfig(OAUTH_SETTINGS) {
+                @Override
+                protected void doSetup() {
+                    assertThat(isOauth()).isTrue();
+                }
+            };
+            assertThat(clients.constructed()).hasSize(1);
+            config.getBlockingStub();
+            assertThat(clients.constructed()).hasSize(1);
+            verifyNoInteractions(clients.constructed().get(0));
+        }
+    }
+
+    @Test
     void sharesOAuthTokensAcrossStubsButKeepsTenantOverridesLocal() {
-        var builder = LHConfig.newBuilder()
-                .loadFromMap(Map.of(
-                        LHConfig.OAUTH_CLIENT_ID_KEY, "client",
-                        LHConfig.OAUTH_CLIENT_SECRET_KEY, "test-secret",
-                        LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY, "https://example.invalid/token",
-                        LHConfig.TENANT_ID_KEY, "default-tenant"));
+        var builder = LHConfig.newBuilder().loadFromMap(OAUTH_SETTINGS);
         try (var clients = mockConstruction(OAuthClient.class, (client, context) -> when(client.getAccessToken())
                         .thenReturn(
                                 new TokenStatus("test-token", Instant.now().plusSeconds(3600), "client", null, true)));
