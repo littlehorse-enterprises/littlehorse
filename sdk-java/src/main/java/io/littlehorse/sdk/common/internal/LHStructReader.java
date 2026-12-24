@@ -1,5 +1,6 @@
 package io.littlehorse.sdk.common.internal;
 
+import io.littlehorse.sdk.common.LHLibUtil;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
 import io.littlehorse.sdk.common.proto.InlineStruct;
@@ -12,6 +13,7 @@ import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructProperty;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructSchema;
 import java.beans.IntrospectionException;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.util.HashMap;
 import java.util.List;
@@ -138,8 +140,10 @@ final class LHStructReader {
         }
 
         java.lang.reflect.Constructor<?> cons = clazz.getDeclaredConstructor(canonicalArgTypes);
-        // Moving the reader out of sdk.common must not hide package-private canonical constructors.
-        if (!cons.canAccess(null)) {
+        // Preserve the package access the original reader had in LHLibUtil.
+        if (!cons.canAccess(null)
+                && clazz.getPackage() == LHLibUtil.class.getPackage()
+                && !Modifier.isPrivate(cons.getModifiers())) {
             cons.trySetAccessible();
         }
         return cons.newInstance(canonicalArgValues);

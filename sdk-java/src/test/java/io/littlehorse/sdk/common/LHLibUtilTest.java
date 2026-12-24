@@ -40,6 +40,17 @@ public class LHLibUtilTest {
     @LHStructDef("record-address")
     record PackageAddress(String street) {}
 
+    @LHStructDef("record-address")
+    private record PrivateAddress(String street) {}
+
+    @Test
+    void doesNotBypassPrivateRecordConstructorAccess() {
+        var value = LHLibUtil.objToVarVal(new AddressForWrite("Main"));
+        assertThatThrownBy(() -> LHLibUtil.varValToObj(value, PrivateAddress.class))
+                .isInstanceOfSatisfying(LHSerdeException.class, failure -> assertThat(failure.getParent())
+                        .isInstanceOf(IllegalAccessException.class));
+    }
+
     @Test
     void readsPackagePrivateRecordInOriginalPackage() {
         var value = LHLibUtil.objToVarVal(new AddressForWrite("Main"));
