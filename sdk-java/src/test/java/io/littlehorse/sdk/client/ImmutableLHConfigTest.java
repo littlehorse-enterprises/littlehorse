@@ -1,0 +1,203 @@
+package io.littlehorse.sdk.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+
+import io.grpc.ClientInterceptor;
+import io.littlehorse.sdk.common.adapter.LHStringAdapter;
+import io.littlehorse.sdk.common.config.ConfigSource;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.SetEnvironmentVariable;
+
+class ImmutableLHConfigTest {
+    @Test
+    void acceptsTheSamePropertyKeysAsLegacyConfig() throws ReflectiveOperationException {
+        var legacy = io.littlehorse.sdk.common.config.LHConfig.class;
+        for (var field : legacy.getFields()) {
+            if (field.getName().endsWith("_KEY")) {
+                assertThat(LHConfig.class.getField(field.getName()).get(null)).isEqualTo(field.get(null));
+            }
+        }
+    }
+
+    @Test
+    void matchesLegacyDefaultsWithoutGeneratingAWorkerId() {
+        var legacy = io.littlehorse.sdk.common.config.LHConfig.newBuilder().build();
+        var config = LHConfig.newBuilder().build();
+
+        assertThat(config.getApiBootstrapHost()).isEqualTo(legacy.getApiBootstrapHost());
+        assertThat(config.getApiBootstrapPort()).isEqualTo(legacy.getApiBootstrapPort());
+        assertThat(config.getApiProtocol()).isEqualTo(legacy.getApiProtocol());
+        assertThat(config.getTenantId()).isEqualTo(legacy.getTenantId());
+        assertThat(config.getKeepaliveTimeMs()).isEqualTo(legacy.getKeepaliveTimeMs());
+        assertThat(config.getKeepaliveTimeoutMs()).isEqualTo(legacy.getKeepaliveTimeoutMs());
+        assertThat(config.shouldRetryOnResourceExhausted()).isEqualTo(legacy.shouldRetryOnResourceExhausted());
+        assertThat(config.getWorkerThreads()).isEqualTo(legacy.getWorkerThreads());
+        assertThat(config.getInflightTasks()).isEqualTo(legacy.getInflightTasks());
+        assertThat(config.getTaskWorkerVersion()).isEqualTo(legacy.getTaskWorkerVersion());
+        assertThat(config.getTaskWorkerId()).isEmpty();
+        assertThat(config.isOauth()).isFalse();
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "LHW_TASK_WORKER_VERSION", value = "from-env")
+    void loadsOnlyRequestedSourcesInOrder(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("worker.properties");
+        Files.writeString(file, "LHC_API_HOST=from-file\nLHW_TASK_WORKER_VERSION=from-file\n");
+        var source = ConfigSource.newSource("LHC_")
+                .loadFromMap(Map.of("LHC_API_PORT", 1234, "LHW_TASK_WORKER_ID", "ignored"));
+        var builder = LHConfig.newBuilder().loadFromPropertiesFile(file).loadFromConfigSource(source);
+        var first = builder.build();
+        assertThat(first.getTaskWorkerVersion()).isEqualTo("from-file");
+        assertThat(first.getApiBootstrapHost()).isEqualTo("from-file");
+        assertThat(first.getApiBootstrapPort()).isEqualTo(1234);
+        assertThat(first.getTaskWorkerId()).isEmpty();
+
+        var second = builder.loadFromEnvVariables()
+                .loadFromMap(Map.of("LHC_API_HOST", "from-map"))
+                .build();
+        assertThat(second.getTaskWorkerVersion()).isEqualTo("from-env");
+        assertThat(second.getApiBootstrapHost()).isEqualTo("from-map");
+    }
+
+    @Test
+    void snapshotsBuilderAndInputValues() {
+        var host = new StringBuilder("first");
+        var props = new Properties();
+        props.put(LHConfig.API_HOST_KEY, host);
+        props.put(LHConfig.TENANT_ID_KEY, "tenant");
+        var builder = LHConfig.newBuilder().loadFromProperties(props);
+        var first = builder.build();
+
+        props.clear();
+        host.append("-modified");
+        var second = builder.loadFromMap(Map.ofEntries(
+                        Map.entry(LHConfig.API_HOST_KEY, "second"),
+                        Map.entry(LHConfig.TASK_WORKER_ID_KEY, "worker"),
+                        Map.entry(LHConfig.NUM_WORKER_THREADS_KEY, 4),
+                        Map.entry(LHConfig.INFLIGHT_TASKS_KEY, 6),
+                        Map.entry(LHConfig.GRPC_KEEPALIVE_TIME_MS_KEY, 30000L),
+                        Map.entry(LHConfig.GRPC_KEEPALIVE_TIMEOUT_MS_KEY, 7500L),
+                        Map.entry(LHConfig.GRPC_RESOURCE_EXHAUSTED_RETRY_KEY, false)))
+                .build();
+        assertThat(first.getApiBootstrapHost()).isEqualTo("first");
+        assertThat(first.getTaskWorkerId()).isEmpty();
+        assertThat(first.shouldRetryOnResourceExhausted()).isTrue();
+        assertThat(second.getTenantId().getId()).isEqualTo("tenant");
+        assertThat(second.getApiBootstrapHost()).isEqualTo("second");
+        assertThat(second.getTaskWorkerId()).contains("worker");
+        assertThat(second.getWorkerThreads()).isEqualTo(4);
+        assertThat(second.getInflightTasks()).isEqualTo(6);
+        assertThat(second.getKeepaliveTimeMs()).isEqualTo(30000);
+        assertThat(second.getKeepaliveTimeoutMs()).isEqualTo(7500);
+        assertThat(second.shouldRetryOnResourceExhausted()).isFalse();
+    }
+
+    @Test
+    void snapshotsRegistrationsAndPreservesInterceptorOrder() {
+        var adapter = mock(LHStringAdapter.class);
+        doReturn(UUID.class).when(adapter).getTypeClass();
+        var metrics = mock(ClientInterceptor.class);
+        var tracing = mock(ClientInterceptor.class);
+        var builder = LHConfig.newBuilder().addClientInterceptor(metrics);
+        var first = builder.build();
+        var second =
+                builder.addClientInterceptor(tracing).addTypeAdapter(adapter).build();
+
+        assertThat(first.getClientInterceptors()).containsExactly(metrics);
+        assertThat(first.getTypeAdapterRegistry().asMap()).isEmpty();
+        assertThat(second.getClientInterceptors()).containsExactly(metrics, tracing);
+        assertThat(second.getTypeAdapterRegistry().getForClass(UUID.class)).contains(adapter);
+        assertThatThrownBy(() -> second.getClientInterceptors().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> second.getTypeAdapterRegistry().asMap().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> builder.addTypeAdapter(adapter).build()).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void capturesTlsAndOAuthSettingsWithoutReadingCertificates(@TempDir Path dir) {
+        var ca = dir.resolve("ca.pem");
+        var cert = dir.resolve("client.pem");
+        var key = dir.resolve("key.pem");
+        var oauthCa = dir.resolve("oauth-ca.pem");
+        var endpoint = URI.create("https://example.invalid/token");
+        var config = LHConfig.newBuilder()
+                .loadFromMap(Map.of(
+                        LHConfig.API_PROTOCOL_KEY, "TLS",
+                        LHConfig.CA_CERT_KEY, ca,
+                        LHConfig.CLIENT_CERT_KEY, cert,
+                        LHConfig.CLIENT_KEY_KEY, key,
+                        LHConfig.OAUTH_CLIENT_ID_KEY, "client",
+                        LHConfig.OAUTH_CLIENT_SECRET_KEY, "test-secret",
+                        LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY, endpoint,
+                        LHConfig.OAUTH_CA_CERT_KEY, oauthCa))
+                .build();
+
+        assertThat(config.getApiProtocol()).isEqualTo("TLS");
+        assertThat(config.getCaCert()).contains(ca);
+        assertThat(config.getClientCert()).contains(cert);
+        assertThat(config.getClientKey()).contains(key);
+        assertThat(config.isOauth()).isTrue();
+        var oauth = config.getOauthConfig().orElseThrow();
+        assertThat(oauth.getTokenEndpointURI()).isEqualTo(endpoint);
+        assertThat(oauth.getClientId()).isEqualTo("client");
+        assertThat(oauth.getClientSecret()).isEqualTo("test-secret");
+        assertThat(oauth.getCaCert()).isEqualTo(oauthCa.toFile());
+        assertThat(config.toString()).doesNotContain("test-secret");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"relative/token", "file:///token", "https://invalid host/token?secret=sensitive"})
+    void rejectsInvalidTokenEndpointsWithoutEchoingCredentials(String endpoint) {
+        var builder = LHConfig.newBuilder()
+                .loadFromMap(Map.of(
+                        LHConfig.OAUTH_CLIENT_ID_KEY, "client",
+                        LHConfig.OAUTH_CLIENT_SECRET_KEY, "test-secret",
+                        LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY, endpoint));
+
+        assertThatThrownBy(builder::build)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY)
+                .hasMessageNotContaining("sensitive")
+                .hasMessageNotContaining("test-secret")
+                .hasNoCause();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "LHC_API_HOST, ''",
+        "LHC_API_PORT, 0",
+        "LHC_API_PORT, 65536",
+        "LHC_API_PORT, invalid",
+        "LHC_API_PROTOCOL, invalid",
+        "LHC_GRPC_KEEPALIVE_TIME_MS, -1",
+        "LHC_GRPC_KEEPALIVE_TIMEOUT_MS, 0",
+        "LHC_GRPC_RESOURCE_EXHAUSTED_RETRY, typo",
+        "LHW_NUM_WORKER_THREADS, 2147483648",
+        "LHC_INFLIGHT_TASKS, 0",
+        "LHC_CLIENT_KEY, key.pem",
+        "LHC_CLIENT_CERT, cert.pem",
+        "LHC_OAUTH_CLIENT_SECRET, test-secret"
+    })
+    void rejectsInvalidSettingsAtBuildTime(String key, String value) {
+        var builder = LHConfig.newBuilder().loadFromMap(Map.of(key, value));
+        assertThatThrownBy(builder::build)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(key)
+                .hasMessageNotContaining("test-secret");
+    }
+}

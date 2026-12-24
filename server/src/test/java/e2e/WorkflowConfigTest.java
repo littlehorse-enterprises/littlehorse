@@ -2,6 +2,7 @@ package e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.littlehorse.sdk.common.LHLibUtil;
 import io.littlehorse.sdk.common.adapter.LHIntegerAdapter;
 import io.littlehorse.sdk.common.config.LHConfig;
 import io.littlehorse.sdk.common.proto.LHStatus;
@@ -9,6 +10,7 @@ import io.littlehorse.sdk.common.proto.LittleHorseGrpc.LittleHorseBlockingStub;
 import io.littlehorse.sdk.common.proto.VariableDef;
 import io.littlehorse.sdk.common.proto.VariableType;
 import io.littlehorse.sdk.common.proto.WfSpec;
+import io.littlehorse.sdk.common.util.Arg;
 import io.littlehorse.sdk.wfsdk.Workflow;
 import io.littlehorse.test.LHTest;
 import io.littlehorse.test.WorkflowVerifier;
@@ -85,6 +87,24 @@ public class WorkflowConfigTest {
 
         assertThat(id.getTypeDef().getPrimitiveType()).isEqualTo(VariableType.INT);
         assertThat(id.getDefaultValue().getInt()).isEqualTo(defaultValue.hashCode());
+    }
+
+    @Test
+    void usesImmutableConfigAdapterForWorkflowInput() {
+        var config = io.littlehorse.sdk.client.LHConfig.newBuilder()
+                .addTypeAdapter(new UUIDAdapter())
+                .build();
+        UUID id = UUID.randomUUID();
+        var input = LHLibUtil.objToVarVal(id, config.getTypeAdapterRegistry());
+        Workflow workflow =
+                Workflow.newWorkflow("immutable-config-" + UUID.randomUUID(), thread -> thread.declareInt("id")
+                        .required());
+
+        workflowVerifier
+                .prepareRun(workflow, Arg.of("id", input))
+                .waitForStatus(LHStatus.COMPLETED)
+                .thenVerifyVariable(0, "id", value -> assertThat(value.getInt()).isEqualTo(id.hashCode()))
+                .start();
     }
 
     private static class UUIDAdapter extends LHIntegerAdapter<UUID> {
