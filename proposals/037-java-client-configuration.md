@@ -54,6 +54,7 @@ try (LHClient client = LHClient.open(config)) {
 ```
 
 - Reuse one thread-safe client across calls. Each `open(config)` creates an independent client.
+- `client.getConfig()` returns the immutable `LHConfig` used to open the client.
 - Both `build()` and `open()` work offline. The client reads certificates and opens channels on first use, then fetches tokens as needed.
 - `getBlockingStub()`, `getAsyncStub()` and `getFutureStub()` retain the host, port and Tenant options.
 
@@ -84,8 +85,8 @@ void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws Interrup
 
 #### Shutdown
 
-- **Close Workers first.** `worker.close()` stops polling and waits up to 30 seconds for Tasks and result reports, including retries. Use `worker.close(Duration)` to override the timeout.
-- **On timeout**, the Worker cancels pending reports and returns. Unreported Tasks may run again. Closing a Worker always leaves its client open.
+- **Close Workers first.** `worker.close()` stops polling and waits up to 30 seconds for Tasks and result reports, including retries. Use `worker.closeWithTimeout(Duration)` to override the timeout.
+- **On timeout**, the Worker cancels pending reports and releases its ID reservation before returning. Unreported Tasks may run again. Closing a Worker always leaves its client open.
 - **Close the client last.** `LHClient` implements `AutoCloseable`. Its `public void close()` releases its resources, declares no checked exceptions and is safe to repeat.
 - Closing the client early stops its Workers and cancels outstanding calls. New calls fail even through previously obtained stubs.
 
@@ -107,7 +108,7 @@ Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig`
 | `inline.compileWorkflow(config)` | `inline.compileWithAdapters(config.getTypeAdapterRegistry())` |
 
 - **Mixed applications.** Import one `LHConfig` and fully qualify the other. Reuse the original sources and registrations. Subclass overrides don't carry over automatically.
-- **Frameworks.** `Workflow.create()` and `LHTaskWorker.usingClient()` accept an optional placeholder map. Workers also accept a custom `LHTaskMethodResolver` after the map. The new `LHConfig` will support `configNames()`.
+- **Frameworks.** `Workflow.create()` and `LHTaskWorker.usingClient()` accept an optional placeholder map. With or without an explicit Worker ID, `usingClient()` also accepts a custom `LHTaskMethodResolver` after the map. The new `LHConfig` will support `configNames()`.
 - **Test utilities.** Keep existing config injection in 1.x. Tests can opt into an injected `LHClient`. The extension closes Workers before closing clients it created.
 
 ### Possible Changes in 2.0
