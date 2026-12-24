@@ -189,9 +189,17 @@ public class VariableMapping {
 
         try {
             if (expectsNativeLHArray && val.getValueCase() == VariableValue.ValueCase.ARRAY) {
+                if (!parameterJavaType.isArray()) {
+                    throw new LHSerdeException(
+                            "Native LittleHorse arrays can only be assigned to Java array parameters.");
+                }
                 return valueMapper.deserializeNativeArray(val, parameterJavaType);
             }
             if (expectsNativeLHMap && val.getValueCase() == VariableValue.ValueCase.MAP) {
+                if (!Map.class.isAssignableFrom(parameterJavaType)) {
+                    throw new LHSerdeException(
+                            "Native LittleHorse maps can only be assigned to java.util.Map parameters.");
+                }
                 return valueMapper.deserializeNativeMap(val, nativeMapKeyJavaType, nativeMapValueJavaType);
             }
             Object result = valueMapper.deserialize(val, parameterJavaType);
