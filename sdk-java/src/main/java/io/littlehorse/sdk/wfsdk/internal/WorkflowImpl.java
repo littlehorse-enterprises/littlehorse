@@ -23,7 +23,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.Stack;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.tuple.Pair;
 
 @Slf4j
 public class WorkflowImpl extends Workflow {
@@ -211,11 +210,9 @@ public class WorkflowImpl extends Workflow {
             spec.setEntrypointThreadName(entrypointThreadName);
 
             while (!threadFuncs.isEmpty()) {
-                Pair<String, ThreadFunc> nextFunc = threadFuncs.remove();
-                ThreadFunc threadObj = nextFunc.getValue();
-                String funcName = nextFunc.getKey();
-                WorkflowThreadImpl thr = new WorkflowThreadImpl(name, this, threadObj);
-                spec.putThreadSpecs(funcName, thr.getSpec().build());
+                PendingThread pendingThread = threadFuncs.remove();
+                WorkflowThreadImpl thread = new WorkflowThreadImpl(name, this, pendingThread.func());
+                spec.putThreadSpecs(pendingThread.name(), thread.getSpec().build());
             }
 
             externalEventsToRegister.forEach(ExternalEventDefRegistration::toPutExtDefRequest);
@@ -237,12 +234,12 @@ public class WorkflowImpl extends Workflow {
     }
 
     public String addSubThread(String subThreadName, ThreadFunc subThreadFunc) {
-        for (Pair<String, ThreadFunc> pair : threadFuncs) {
-            if (pair.getKey().equals(subThreadName)) {
+        for (PendingThread pendingThread : threadFuncs) {
+            if (pendingThread.name().equals(subThreadName)) {
                 throw new LHWfSpecBuilderException(String.format("Thread %s already exists", subThreadName));
             }
         }
-        threadFuncs.add(Pair.of(subThreadName, subThreadFunc));
+        threadFuncs.add(new PendingThread(subThreadName, subThreadFunc));
         return subThreadName;
     }
 

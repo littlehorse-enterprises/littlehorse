@@ -89,9 +89,6 @@ dependencies {
     // Guava is exposed by the generated gRPC future stubs.
     api "com.google.guava:guava:${guavaVersion}"
 
-    // Utils
-    implementation "org.apache.commons:commons-lang3:${commonsLang3Version}"
-
     // OAuth
     implementation "com.nimbusds:oauth2-oidc-sdk:${nimbusVersion}"
 
