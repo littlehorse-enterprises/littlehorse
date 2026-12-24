@@ -9,6 +9,7 @@ import io.littlehorse.sdk.common.proto.TenantId;
 import java.io.File;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -134,7 +135,14 @@ public final class LHConfig {
     }
 
     private static Optional<Path> path(Properties props, String key) {
-        return Optional.ofNullable(value(props, key, null)).map(Path::of);
+        String path = value(props, key, null);
+        if (path == null) return Optional.empty();
+        try {
+            return Optional.of(Path.of(path));
+        } catch (InvalidPathException ignored) {
+            // InvalidPathException includes the raw input in its message.
+            throw new IllegalArgumentException(key + " must be a valid file path");
+        }
     }
 
     private static long positiveNumber(Properties props, String key, long fallback, long max) {

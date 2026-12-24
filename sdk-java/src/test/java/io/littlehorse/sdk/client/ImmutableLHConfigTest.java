@@ -240,6 +240,23 @@ class ImmutableLHConfigTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
+                LHConfig.CA_CERT_KEY,
+                LHConfig.CLIENT_CERT_KEY,
+                LHConfig.CLIENT_KEY_KEY,
+                LHConfig.OAUTH_CA_CERT_KEY
+            })
+    void invalidCredentialPathsReportOnlyTheSettingName(String key) {
+        var builder = LHConfig.newBuilder().loadFromMap(Map.of(key, "sensitive\0path"));
+        assertThatThrownBy(builder::build)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(key)
+                .hasMessageNotContaining("sensitive")
+                .hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
                 "relative/token",
                 "file:///token",
                 "https://invalid host/token?secret=sensitive",
