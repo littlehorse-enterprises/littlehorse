@@ -7,6 +7,8 @@
       - [`LHConfig`](#lhconfig)
       - [`LHClient`](#lhclient)
     - [Task Workers and Workflows](#task-workers-and-workflows)
+      - [Worker IDs](#worker-ids)
+      - [Shutdown](#shutdown)
   - [Backwards Compatibility](#backwards-compatibility)
     - [Migrating in 1.x](#migrating-in-1x)
     - [Possible Changes in 2.0](#possible-changes-in-20)
@@ -22,12 +24,9 @@ Two Task Workers may need the same connection settings and different Worker IDs.
 
 ## Proposed Solution
 
-We'll introduce two classes in `io.littlehorse.sdk.client` as part of [#2636](https://github.com/littlehorse-enterprises/littlehorse/issues/2636).
+We'll introduce two final classes in `io.littlehorse.sdk.client`. Share an immutable `LHConfig` to reuse settings. Share an `LHClient` to also reuse connections and OAuth tokens.
 
-- **`LHConfig`** holds immutable settings.
-- **`LHClient`** owns the connections and OAuth state for those settings.
-
-This change is specific to the Java SDK. There are no changes to protobuf or the LH Server.
+[#2636](https://github.com/littlehorse-enterprises/littlehorse/issues/2636) tracks the Java SDK changes. No protobuf or LH Server changes are required.
 
 ### Java SDK Changes
 
@@ -39,9 +38,10 @@ import io.littlehorse.sdk.client.LHConfig;
 LHConfig config = LHConfig.newBuilder().loadFromEnvVariables().build();
 ```
 
-- The builder accepts the existing `LHC_*` and `LHW_*` settings. Load sources explicitly, in order. Later values win.
-- `build()` resolves defaults and validates settings without reading certificates, opening channels or fetching tokens. Reusing the builder won't change an existing config.
-- Applications own registered type adapters and interceptors. These must be thread-safe. If we adopt [Proposal 036](https://github.com/littlehorse-enterprises/littlehorse/pull/2713), both builders will support `setJsonCodec()` under the same rules.
+- Load sources explicitly. Later values win. Each `build()` resolves defaults and captures an independent snapshot.
+- `build()` validates recognized `LHC_*` and `LHW_*` settings, even without Workers. For example, a blank `LHW_TASK_WORKER_ID` fails validation. Omit it to let each Worker choose its ID.
+- Incomplete mTLS or OAuth credentials and gRPC certificates with `PLAINTEXT` fail validation. The OAuth CA is independent of gRPC.
+- Applications own registered adapters and interceptors. These must be thread-safe. If we adopt [Proposal 036](https://github.com/littlehorse-enterprises/littlehorse/pull/2713), both builders will support `setJsonCodec()` under the same rules.
 
 #### `LHClient`
 
@@ -53,13 +53,13 @@ try (LHClient client = LHClient.open(config)) {
 }
 ```
 
-- A client is thread-safe. Opening two clients with the same config gives each its own channels and OAuth state.
-- `getBlockingStub()`, `getAsyncStub()` and `getFutureStub()` keep the existing host, port and Tenant options.
-- `LHClient` implements `AutoCloseable`. Closing it releases its resources and prevents new calls. Repeated calls to `close()` have no effect.
+- Reuse one thread-safe client across calls. Each `open(config)` creates an independent client.
+- Both `build()` and `open()` work offline. The client reads certificates and opens channels on first use, then fetches tokens as needed.
+- `getBlockingStub()`, `getAsyncStub()` and `getFutureStub()` retain the host, port and Tenant options.
 
 ### Task Workers and Workflows
 
-We can compile a Workflow offline with its type adapters, then share one client between registration and a Task Worker.
+Workflows can compile offline using the adapter registry. Registration and Task Workers can share a client.
 
 ```java
 void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws InterruptedException {
@@ -76,33 +76,44 @@ void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws Interrup
 }
 ```
 
-- **Shutdown.** The Worker closes first. It stops polling and waits for outstanding Tasks up to a timeout. It never closes the shared client.
-- **Worker IDs.** Unless `LHW_TASK_WORKER_ID` is set, each Worker generates one ID for its lifetime. A client rejects a second active Worker with the same ID for the same `TaskDef`.
-- **Inline Workflows.** Users can also compile an `InlineWorkflow` with the adapter registry without opening a client.
+#### Worker IDs
+
+- `LHTaskWorker.usingClient(tasks, "greet", "worker-1", client)` overrides `LHW_TASK_WORKER_ID` for one Worker. If neither supplies an ID, the Worker generates one for its lifetime. `worker.getTaskWorkerId()` returns the effective ID.
+- `start()` rejects duplicate IDs for the same resolved `TaskDef` on one client. Registration alone reserves nothing. A failed start or completed shutdown releases the Worker's reservation.
+- Applications coordinate explicit IDs across clients and processes. Workers sharing a client use the same settings for thread count and in-flight Tasks.
+
+#### Shutdown
+
+- **Close Workers first.** `worker.close()` stops polling and waits up to 30 seconds for Tasks and result reports, including retries. Use `worker.close(Duration)` to override the timeout.
+- **On timeout**, the Worker cancels pending reports and returns. Unreported Tasks may run again. Closing a Worker always leaves its client open.
+- **Close the client last.** `LHClient` implements `AutoCloseable`. Its `public void close()` releases its resources, declares no checked exceptions and is safe to repeat.
+- Closing the client early stops its Workers and cancels outstanding calls. New calls fail even through previously obtained stubs.
 
 ## Backwards Compatibility
 
 ### Migrating in 1.x
 
-Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig` without recompiling. We'll preserve its constructors, builder, subclass hooks, stub methods and the Worker and Workflow APIs that accept it.
+Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig` without recompiling. We preserve its constructors, builder, subclass hooks, stub methods, lazy defaults and all Worker and Workflow APIs that accept it. Legacy Workers still share one ID per config and close without waiting for Tasks.
+
+**Migrate Workflow creation and registration together.** A stub doesn't supply type adapters. Even when replacing `Workflow.newWorkflow(name, fn)`, pass the registry at creation. Otherwise, a UUID mapped to `INT` by an adapter could become a `STR`.
 
 | Existing API | New API |
 |--------------|---------|
 | `new LHConfig()` | `LHConfig.newBuilder().loadFromEnvVariables().build()` |
-| `config.getBlockingStub()` | `client.getBlockingStub()` |
-| `config.getTaskWorkerId()` generates and stores one ID per config by default. | `config.getTaskWorkerId()` returns `Optional.empty()` unless explicitly configured. |
+| `config.getBlockingStub()`, `config.getTaskDef(name)` | `client.getBlockingStub()`, `client.getTaskDef(name)` |
+| `config.getTaskWorkerId()` | `worker.getTaskWorkerId()`. The new config returns `Optional.empty()` when no ID is configured. |
 | `new LHTaskWorker(tasks, name, config)` | `LHTaskWorker.usingClient(tasks, name, client)` |
-| `Workflow.newWorkflow(name, fn, config)` | `Workflow.create(name, fn, config.getTypeAdapterRegistry())` |
-| `workflow.registerWfSpec(config)` | `workflow.registerWfSpec(client.getBlockingStub())` |
+| `Workflow.newWorkflow(name, fn, config)` then `registerWfSpec(config)` | `Workflow.create(name, fn, config.getTypeAdapterRegistry())` then `registerWfSpec(client.getBlockingStub())` |
+| `inline.compileWorkflow(config)` | `inline.compileWithAdapters(config.getTypeAdapterRegistry())` |
 
-- Import `io.littlehorse.sdk.client.LHConfig` explicitly. Reuse the original configuration sources, adapters and interceptors. The new class is final, so subclass overrides don't carry over.
-- Check settings at startup. For example, `build()` rejects gRPC certificates configured with `PLAINTEXT`.
-- The new factories have distinct names so existing constructor and method calls remain unambiguous.
+- **Mixed applications.** Import one `LHConfig` and fully qualify the other. Reuse the original sources and registrations. Subclass overrides don't carry over automatically.
+- **Frameworks.** `Workflow.create()` and `LHTaskWorker.usingClient()` accept an optional placeholder map. Workers also accept a custom `LHTaskMethodResolver` after the map. The new `LHConfig` will support `configNames()`.
+- **Test utilities.** Keep existing config injection in 1.x. Tests can opt into an injected `LHClient`. The extension closes Workers before closing clients it created.
 
 ### Possible Changes in 2.0
 
-- **Before 2.0**, we can deprecate the old `LHConfig` and the Worker and Workflow APIs that accept it once each has a documented replacement.
-- **In 2.0**, we can remove those APIs or keep them longer. Removal would require remaining callers to migrate and recompile. The classes in `io.littlehorse.sdk.client` keep their names and package either way.
+- **Before 2.0**, deprecate the old `LHConfig` and APIs that accept it only after documenting and testing replacements for existing callers, subclasses, framework integrations and test utilities.
+- **In 2.0**, we can remove those APIs or defer removal. Remaining callers must migrate and recompile if we remove them. The new classes keep their names and package either way.
 
 ## Alternatives
 
