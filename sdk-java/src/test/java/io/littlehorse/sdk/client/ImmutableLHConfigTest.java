@@ -76,6 +76,19 @@ class ImmutableLHConfigTest {
     }
 
     @Test
+    void failedPropertiesFileLoadLeavesBuilderUnchanged(@TempDir Path dir) throws IOException {
+        var builder = LHConfig.newBuilder().loadFromMap(Map.of(LHConfig.API_HOST_KEY, "original"));
+        Path file = dir.resolve("malformed.properties");
+        Files.writeString(file, "LHC_API_HOST=partial\nLHW_TASK_WORKER_ID=partial\nLHC_TENANT_ID=\\uZZZZ\n");
+
+        assertThatThrownBy(() -> builder.loadFromPropertiesFile(file)).isInstanceOf(IllegalArgumentException.class);
+
+        var config = builder.build();
+        assertThat(config.getApiBootstrapHost()).isEqualTo("original");
+        assertThat(config.getTaskWorkerId()).isEmpty();
+    }
+
+    @Test
     void loadsInheritedPropertiesBeforeExplicitEntriesAndSnapshotsBoth() {
         var defaults = new Properties();
         defaults.setProperty(LHConfig.API_HOST_KEY, "inherited");

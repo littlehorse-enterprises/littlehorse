@@ -240,9 +240,9 @@ public final class LHConfig {
             return loadFromProperties(configSource.toProperties());
         }
 
+        /** Merges settings only after the entire file has been read successfully. */
         public Builder loadFromPropertiesFile(Path path) {
-            source.loadFromPropertiesFile(path);
-            return this;
+            return loadFromConfigSource(ConfigSource.newSource().loadFromPropertiesFile(path));
         }
 
         public Builder loadFromPropertiesFile(String path) {
