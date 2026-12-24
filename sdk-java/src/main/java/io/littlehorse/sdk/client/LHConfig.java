@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -192,19 +193,25 @@ public final class LHConfig {
 
         private Builder() {}
 
+        /** Captures client and worker keys and values as strings at load time. */
         public Builder loadFromMap(Map<?, ?> values) {
-            source.loadFromMap(values);
+            Map<String, String> snapshot = new HashMap<>();
+            values.forEach((key, value) -> {
+                String name = Objects.toString(key, "");
+                if (name.startsWith("LHC_") || name.startsWith("LHW_")) {
+                    snapshot.put(name, Objects.requireNonNull(value, name).toString());
+                }
+            });
+            source.loadFromMap(snapshot);
             return this;
         }
 
         public Builder loadFromProperties(Properties properties) {
-            source.loadFromProperties(properties);
-            return this;
+            return loadFromMap(properties);
         }
 
         public Builder loadFromConfigSource(ConfigSource configSource) {
-            source.loadFromConfigSource(configSource);
-            return this;
+            return loadFromProperties(configSource.toProperties());
         }
 
         public Builder loadFromPropertiesFile(Path path) {

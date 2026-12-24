@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -75,6 +76,34 @@ class ImmutableLHConfigTest {
     }
 
     @Test
+    void snapshotsMutableKeysAndValuesWhenLoadingEachSource() {
+        var host = new StringBuilder("before");
+        var key = new StringBuilder(LHConfig.TENANT_ID_KEY);
+        var version = new StringBuilder("v1");
+        var source = ConfigSource.newSource().loadFromMap(Map.of(LHConfig.TASK_WORKER_VERSION_KEY, version));
+        var builder = LHConfig.newBuilder()
+                .loadFromMap(Map.of(LHConfig.API_HOST_KEY, host, key, "tenant"))
+                .loadFromConfigSource(source);
+
+        host.append("-changed");
+        key.append("-changed");
+        version.append("-changed");
+        var config = builder.build();
+        assertThat(config.getApiBootstrapHost()).isEqualTo("before");
+        assertThat(config.getTenantId().getId()).isEqualTo("tenant");
+        assertThat(config.getTaskWorkerVersion()).isEqualTo("v1");
+    }
+
+    @Test
+    void ignoresUnrelatedNullMapEntries() {
+        var values = new HashMap<String, Object>();
+        values.put("UNRELATED", null);
+        values.put(LHConfig.API_PORT_KEY, 2443);
+        assertThat(LHConfig.newBuilder().loadFromMap(values).build().getApiBootstrapPort())
+                .isEqualTo(2443);
+    }
+
+    @Test
     void snapshotsBuilderAndInputValues() {
         var host = new StringBuilder("first");
         var props = new Properties();
@@ -85,6 +114,7 @@ class ImmutableLHConfigTest {
 
         props.clear();
         host.append("-modified");
+        assertThat(builder.build().getApiBootstrapHost()).isEqualTo("first");
         var second = builder.loadFromMap(Map.ofEntries(
                         Map.entry(LHConfig.API_HOST_KEY, "second"),
                         Map.entry(LHConfig.TASK_WORKER_ID_KEY, "worker"),
