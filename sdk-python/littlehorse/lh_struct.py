@@ -20,7 +20,6 @@ Example usage::
 
 from __future__ import annotations
 
-import datetime
 import logging
 from typing import (
     Any,
@@ -39,11 +38,10 @@ from littlehorse.model import (
     StructDefId,
     StructFieldDef,
     TypeDefinition,
-    VariableType,
     VariableValue,
-    WfRunId,
 )
 from littlehorse.model.type_definition_pb2 import InlineStruct, Struct, StructField
+from littlehorse.utils import NATIVE_PRIMITIVE_TYPES
 
 # ---------------------------------------------------------------------------
 # Sentinel / metadata helpers
@@ -260,16 +258,6 @@ def _capitalize_segment(segment: str) -> str:
 # Struct-only Python type -> LH TypeDefinition mapping
 # ---------------------------------------------------------------------------
 
-_STRUCT_PYTHON_TYPE_TO_LH_VARIABLE_TYPE: dict[type, VariableType] = {
-    str: VariableType.STR,
-    int: VariableType.INT,
-    float: VariableType.DOUBLE,
-    bool: VariableType.BOOL,
-    bytes: VariableType.BYTES,
-    datetime.datetime: VariableType.TIMESTAMP,
-    WfRunId: VariableType.WF_RUN_ID,
-}
-
 
 def _struct_python_type_to_type_definition(
     python_type: type,
@@ -336,7 +324,7 @@ def _struct_python_type_to_type_definition(
         )
 
     # Primitive types
-    lh_type = _STRUCT_PYTHON_TYPE_TO_LH_VARIABLE_TYPE.get(python_type)
+    lh_type = NATIVE_PRIMITIVE_TYPES.get(python_type)
     if lh_type is not None:
         return TypeDefinition(primitive_type=lh_type, masked=masked)
 

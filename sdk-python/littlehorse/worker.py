@@ -55,8 +55,16 @@ from littlehorse.model import (
     LittleHorseStub,
 )
 from google.protobuf.timestamp_pb2 import Timestamp
-from littlehorse.utils import extract_value, to_variable_type, to_variable_value
-from littlehorse.utils import to_type
+from littlehorse.utils import (
+    ArrayElementType,
+    array_element_definition,
+    array_type_definition,
+    extract_value,
+    to_type,
+    to_variable_type,
+    to_variable_value,
+    validate_array_elements,
+)
 
 REPORT_TASK_RETRIES_INTERVAL_SECONDS = 2
 REPORT_TASK_FAIL_RETRIES = 15
@@ -283,12 +291,39 @@ class CheckpointContext:
         return "\n".join(self._log_entries)
 
 
+def _array_element_type(annotation: Any) -> ArrayElementType | None:
+    """Concrete list annotations opt into native Arrays. list[Any] remains JSON."""
+    if get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+    args = get_args(annotation)
+    if get_origin(annotation) is list and len(args) == 1 and args[0] is not Any:
+        return args[0]
+    return None
+
+
+def _validate_array_type(
+    name: str, annotation: Any, expected: TypeDefinition
+) -> ArrayElementType:
+    element_type = _array_element_type(annotation)
+    if (
+        element_type is None
+        or array_element_definition(element_type)
+        != expected.inline_array_def.array_type
+    ):
+        raise TaskSchemaMismatchException(
+            f"Array type mismatch for '{name}': expected {expected}, got {annotation}"
+        )
+    return element_type
+
+
 class LHTask:
     def __init__(self, callable: Callable[..., Any], task_def: TaskDef) -> None:
         self.task_def = task_def
 
         self._callable = callable
         self._signature = _resolved_signature(callable)
+        self._input_element_types: dict[int, ArrayElementType] = {}
+        self._return_element_type: ArrayElementType | None = None
 
         self._validate_callable()
         self._validate_match()
@@ -310,10 +345,25 @@ class LHTask:
 
         from littlehorse.lh_struct import is_lh_struct
 
-        for task_def_var, callable_param in zip(task_def_input_vars, callable_params):
+        # Existing JSON tasks may have workers with concrete list annotations.
+        # Only a registered native Array requires typed output serialization.
+        return_type = self.task_def.return_type.return_type
+        if return_type.HasField("inline_array_def"):
+            self._return_element_type = _validate_array_type(
+                "return", self._signature.return_annotation, return_type
+            )
+        for index, (task_def_var, callable_param) in enumerate(
+            zip(task_def_input_vars, callable_params)
+        ):
             anno = callable_param.annotation
             if get_origin(anno) is Annotated:
                 anno = get_args(anno)[0]
+
+            if task_def_var.type_def.HasField("inline_array_def"):
+                self._input_element_types[index] = _validate_array_type(
+                    callable_param.name, anno, task_def_var.type_def
+                )
+                continue
 
             # Struct parameter
             if task_def_var.type_def.HasField("struct_def_id"):
@@ -482,14 +532,21 @@ class LHConnection:
                     ):
                         args.append(deserialize_struct(val.struct, anno))
                         continue
-                args.append(extract_value(val))
+                value = extract_value(val)
+                element_type = self._task._input_element_types.get(i)
+                if element_type is not None:
+                    validate_array_elements(value, element_type)
+                args.append(value)
 
             if self._task.has_context():
                 args.append(context)
 
             raw_output = await self._task._callable(*args)
             try:
-                output = to_variable_value(raw_output)
+                output = to_variable_value(
+                    raw_output,
+                    array_element_type=self._task._return_element_type,
+                )
                 status = TaskStatus.TASK_SUCCESS
             except TypeError:
                 output = None
@@ -985,6 +1042,13 @@ def _to_variable_def(param: inspect.Parameter) -> VariableDef:
     if lh_type is None:
         lh_type = LHType(param.name)
 
+    element_type = _array_element_type(param.annotation)
+    if element_type is not None:
+        return VariableDef(
+            name=lh_type.name,
+            type_def=array_type_definition(element_type, masked=lh_type.masked),
+        )
+
     # Resolve the raw type (peel Annotated)
     raw_type = param.annotation
     if get_origin(raw_type) is Annotated:
@@ -1027,6 +1091,14 @@ def _return_to_lh_schema(return_type: type) -> Optional[ReturnType]:
     from littlehorse.lh_struct import is_lh_struct, get_struct_def_name
 
     lh_type = _param_to_lh_type(return_type)
+
+    element_type = _array_element_type(return_type)
+    if element_type is not None:
+        return ReturnType(
+            return_type=array_type_definition(
+                element_type, masked=lh_type.masked if lh_type else False
+            )
+        )
 
     # Resolve the raw type (peel Annotated)
     raw_return = return_type

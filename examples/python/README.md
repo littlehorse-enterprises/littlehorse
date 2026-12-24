@@ -28,6 +28,7 @@ Use another terminal for `lhctl run ...` when needed.
 
 ## Python Example Index
 
+- [`arrays/`](./arrays/README.md) demonstrates typed Arrays and concatenation with `EXTEND`.
 - [`basic/`](./basic/README.md): Minimal hello-world workflow.
 - [`checkpoint_tasks/`](./checkpoint_tasks/README.md): Checkpoint task usage.
 - [`child_threads/`](./child_threads/README.md): Spawn and coordinate child threads.

@@ -63,7 +63,13 @@ from littlehorse.model import (
 )
 from littlehorse.model.common_wfspec_pb2 import LHPath
 from littlehorse.model.wf_spec_pb2 import PRIVATE_VAR, WaitForConditionNode
-from littlehorse.utils import negate_comparator, to_variable_value
+from littlehorse.utils import (
+    ArrayElementType,
+    array_element_definition,
+    array_type_definition,
+    negate_comparator,
+    to_variable_value,
+)
 from littlehorse.lh_struct import get_struct_def_name, is_lh_struct
 from littlehorse.worker import _create_task_def
 
@@ -99,15 +105,32 @@ def to_json(proto: Message) -> str:
     return MessageToJson(proto, sort_keys=True)
 
 
-def to_variable_assignment(value: Any) -> VariableAssignment:
+def _array_element_type_of(value: Any) -> ArrayElementType | None:
+    """Array mutations retain the type of their left operand."""
+    while isinstance(value, LHExpression) and value.operation() in (
+        VariableMutationType.EXTEND,
+        VariableMutationType.REMOVE_IF_PRESENT,
+        VariableMutationType.REMOVE_INDEX,
+    ):
+        value = value.lhs()
+    return value._array_element_type if isinstance(value, WfRunVariable) else None
+
+
+def to_variable_assignment(
+    value: Any, *, array_element_type: ArrayElementType | None = None
+) -> VariableAssignment:
     """Receives a value and return a Protobuf VariableAssignment.
 
     Args:
         value (Any): Any value.
+        array_element_type: Expected element type for a list literal.
 
     Returns:
         VariableAssignment: Protobuf.
     """
+    if isinstance(value, VariableValue) and value.HasField("array"):
+        return VariableAssignment(literal_value=value)
+
     if isinstance(value, NodeOutput):
         jsonpath: Optional[str] = None
 
@@ -153,27 +176,49 @@ def to_variable_assignment(value: Any) -> VariableAssignment:
 
     if isinstance(value, LHExpression):
         expression: LHExpression = value
+        extending = expression.operation() == VariableMutationType.EXTEND
+        if extending:
+            array_element_type = (
+                _array_element_type_of(expression) or array_element_type
+            )
         return VariableAssignment(
             expression=VariableAssignment.Expression(
-                lhs=to_variable_assignment(expression.lhs()),
+                lhs=to_variable_assignment(
+                    expression.lhs(), array_element_type=array_element_type
+                ),
                 mutation_type=expression.operation(),
-                rhs=to_variable_assignment(expression.rhs()),
+                rhs=to_variable_assignment(
+                    expression.rhs(),
+                    array_element_type=array_element_type if extending else None,
+                ),
             )
         )
 
     if isinstance(value, ComparatorExpression):
         expr = value
+        if expr.comparator() in (Comparator.EQUALS, Comparator.NOT_EQUALS):
+            array_element_type = _array_element_type_of(
+                expr.lhs()
+            ) or _array_element_type_of(expr.rhs())
         return VariableAssignment(
             expression=VariableAssignment.Expression(
-                lhs=to_variable_assignment(expr.lhs()),
+                lhs=to_variable_assignment(
+                    expr.lhs(), array_element_type=array_element_type
+                ),
                 comparator=expr.comparator(),
-                rhs=to_variable_assignment(expr.rhs()),
+                rhs=to_variable_assignment(
+                    expr.rhs(), array_element_type=array_element_type
+                ),
             )
         )
 
-    return VariableAssignment(
-        literal_value=to_variable_value(value),
-    )
+    if isinstance(value, list) and array_element_type is not None:
+        return VariableAssignment(
+            literal_value=to_variable_value(
+                value, array_element_type=array_element_type
+            )
+        )
+    return VariableAssignment(literal_value=to_variable_value(value))
 
 
 class LHExpression:
@@ -566,10 +611,11 @@ class WfRunVariable:
         ] = WfRunVariableAccessLevel.PRIVATE_VAR,
         struct_def_name: Optional[str] = None,
         struct_def_version: int = -1,
+        array_element_type: ArrayElementType | None = None,
     ) -> None:
         """Defines a Variable in the ThreadSpec and returns a handle to it.
 
-        Exactly one of ``variable_type`` or ``struct_def_name`` must be provided.
+        Provide exactly one of variable_type, struct_def_name or array_element_type.
 
         Args:
             variable_name (str): The name of the variable.
@@ -579,21 +625,23 @@ class WfRunVariable:
             access_level (WfRunVariableAccessLevel): Sets the access level of a WfRunVariable. Defaults to PRIVATE_VAR.
             struct_def_name (str, optional): The StructDef name, when this variable is a Struct.
             struct_def_version (int): The StructDef version. Defaults to -1 (latest).
+            array_element_type: The Python element type of a native Array.
 
         Returns:
             WfRunVariable: A handle to the created WfRunVariable.
 
         Raises:
             TypeError: If variable_type and type(default_value) are not compatible.
-            ValueError: If both or neither of variable_type and struct_def_name are provided.
+            ValueError: If the variable does not have exactly one type.
         """
         if parent is None:
             raise ValueError("Parent workflow thread cannot be None.")
 
-        if variable_type is not None and struct_def_name is not None:
-            raise ValueError("Cannot specify both variable_type and struct_def_name")
-        if variable_type is None and struct_def_name is None:
-            raise ValueError("Must specify either variable_type or struct_def_name")
+        types = (variable_type, struct_def_name, array_element_type)
+        if sum(t is not None for t in types) != 1:
+            raise ValueError(
+                "Specify exactly one of variable_type, struct_def_name or array_element_type"
+            )
 
         self.name = variable_name
         self.type = variable_type
@@ -608,6 +656,7 @@ class WfRunVariable:
         self._access_level = access_level
         self._struct_def_name: Optional[str] = struct_def_name
         self._struct_def_version: int = struct_def_version
+        self._array_element_type = array_element_type
 
         if default_value is not None:
             self._set_default(default_value)
@@ -661,7 +710,7 @@ class WfRunVariable:
         out.json_path = json_path
         return out
 
-    def get(self, field: Union[str, int]) -> "WfRunVariable":
+    def get(self, field: Union[str, int, WfRunVariable, NodeOutput]) -> "WfRunVariable":
         """Access a sub-field of a Struct variable (by key) or an element
         of an array variable (by index).
 
@@ -669,7 +718,7 @@ class WfRunVariable:
 
         Args:
             field: A string key for struct field access,
-                   or an int index for array element access.
+                   or an integer index, variable or task output for Array access.
 
         Returns:
             WfRunVariable: A new handle pointing to the sub-field.
@@ -679,24 +728,36 @@ class WfRunVariable:
                 "Cannot use .get() on a variable that already uses json_path"
             )
 
-        out = WfRunVariable(
-            self.name,
-            self.parent,
-            variable_type=self.type,
-            struct_def_name=self._struct_def_name,
-            struct_def_version=self._struct_def_version,
-        )
-        out._lh_path = list(self._lh_path)
-        out._masked = self._masked
-        out._access_level = self._access_level
-
-        if isinstance(field, str):
-            out._lh_path.append(LHPath.Selector(key=field))
+        result_type = self.type
+        if self._array_element_type is not None:
+            result_type = array_element_definition(
+                self._array_element_type
+            ).primitive_type
+            if type(field) is int:
+                selector = LHPath.Selector(index=field)
+            elif isinstance(field, (WfRunVariable, NodeOutput)):
+                selector = LHPath.Selector(dynamic=to_variable_assignment(field))
+            else:
+                raise TypeError(
+                    "Expected an integer index or dynamic selector for an Array"
+                )
+        elif isinstance(field, str):
+            selector = LHPath.Selector(key=field)
         elif isinstance(field, int):
-            out._lh_path.append(LHPath.Selector(index=field))
+            selector = LHPath.Selector(index=field)
         else:
             raise TypeError(f"Expected str or int, got {type(field)}")
 
+        out = WfRunVariable(
+            self.name,
+            self.parent,
+            variable_type=result_type,
+            struct_def_name=self._struct_def_name,
+            struct_def_version=self._struct_def_version,
+        )
+        out._lh_path = [*self._lh_path, selector]
+        out._masked = self._masked
+        out._access_level = self._access_level
         return out
 
     def as_public(self) -> "WfRunVariable":
@@ -779,6 +840,11 @@ class WfRunVariable:
         return self
 
     def _set_default(self, default_value: Any) -> None:
+        if self._array_element_type is not None:
+            self.default_value = to_variable_value(
+                default_value, array_element_type=self._array_element_type
+            )
+            return
         self.default_value = to_variable_value(default_value)
         # For struct variables, verify the serialized value is a struct
         if self._struct_def_name is not None:
@@ -806,7 +872,11 @@ class WfRunVariable:
         Returns:
             VariableDef: Spec.
         """
-        if self._struct_def_name is not None:
+        if self._array_element_type is not None:
+            type_def = array_type_definition(
+                self._array_element_type, masked=self._masked
+            )
+        elif self._struct_def_name is not None:
             type_def = TypeDefinition(
                 struct_def_id=StructDefId(
                     name=self._struct_def_name,
@@ -1438,13 +1508,13 @@ class WorkflowThread:
         thread_name: str,
         input: Optional[dict[str, Any]] = None,
     ) -> SpawnedThreads:
-        """Iterates over over each object inside a JSON_ARR variable
+        """Iterates over each element of an Array or JSON_ARR variable
         and creates a Child ThreadRun for each item. Resulting object
         will be provided as a input variable to the child ThreadRun
         with name 'INPUT'
 
         Args:
-            arr_var (WfRunVariable): WfRunVariable of type JSON_ARR
+            arr_var (WfRunVariable): Array or JSON_ARR variable
             that we iterate over.
             initializer (ThreadInitializer): Function that defnes the ThreadSpec.
             thread_name (str): Name to assign to the created ThreadSpec.
@@ -1812,6 +1882,17 @@ class WorkflowThread:
     def declare_wf_run_id(self, name: str, default_value: Any = None) -> WfRunVariable:
         return self.add_variable(
             name, VariableType.WF_RUN_ID, default_value=default_value
+        )
+
+    def declare_array(
+        self,
+        name: str,
+        element_type: ArrayElementType,
+        default_value: list[Any] | None = None,
+    ) -> WfRunVariable:
+        """Declare a native Array. Use T | None to allow null elements in literals."""
+        return self.add_variable(
+            name, array_element_type=element_type, default_value=default_value
         )
 
     def declare_struct(
@@ -2314,11 +2395,20 @@ class WorkflowThread:
 
         node_output: Optional[VariableMutation.NodeOutputSource] = None
         literal_value: Optional[VariableValue] = None
-        rhs_assignment = to_variable_assignment(right_hand)
+        rhs_assignment = to_variable_assignment(
+            right_hand,
+            array_element_type=(
+                left_hand._array_element_type
+                if operation
+                in (VariableMutationType.ASSIGN, VariableMutationType.EXTEND)
+                else None
+            ),
+        )
 
         mutation = VariableMutation(
             lhs_name=left_hand.name,
             lhs_json_path=left_hand.json_path,
+            lhs_lh_path=LHPath(path=left_hand._lh_path) if left_hand._lh_path else None,
             operation=operation,
             node_output=node_output,
             rhs_assignment=rhs_assignment,
@@ -2349,10 +2439,11 @@ class WorkflowThread:
         default_value: Any = None,
         struct_def_name: Optional[str] = None,
         struct_def_version: int = -1,
+        array_element_type: ArrayElementType | None = None,
     ) -> WfRunVariable:
         """Defines a Variable in the ThreadSpec and returns a handle to it.
 
-        Exactly one of ``variable_type`` or ``struct_def_name`` must be provided.
+        Provide exactly one of variable_type, struct_def_name or array_element_type.
 
         Args:
             variable_name (str): The name of the variable.
@@ -2361,6 +2452,7 @@ class WorkflowThread:
             default_value (Any, optional): A default value. Defaults to None.
             struct_def_name (str, optional): The StructDef name, for struct variables.
             struct_def_version (int): The StructDef version. Defaults to -1 (latest).
+            array_element_type: The Python element type of a native Array.
 
         Returns:
             WfRunVariable: A handle to the created WfRunVariable.
@@ -2384,6 +2476,7 @@ class WorkflowThread:
             access_level=access_level,
             struct_def_name=struct_def_name,
             struct_def_version=struct_def_version,
+            array_element_type=array_element_type,
         )
         self._wf_run_variables.append(new_var)
         return new_var
