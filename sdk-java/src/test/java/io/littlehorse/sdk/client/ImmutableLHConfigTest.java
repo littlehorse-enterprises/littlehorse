@@ -76,6 +76,32 @@ class ImmutableLHConfigTest {
     }
 
     @Test
+    void loadsInheritedPropertiesBeforeExplicitEntriesAndSnapshotsBoth() {
+        var defaults = new Properties();
+        defaults.setProperty(LHConfig.API_HOST_KEY, "inherited");
+        defaults.setProperty(LHConfig.API_PROTOCOL_KEY, "TLS");
+        defaults.setProperty(LHConfig.API_PORT_KEY, "2023");
+        var props = new Properties(defaults);
+        props.put(LHConfig.API_PORT_KEY, 2443);
+        props.put(LHConfig.GRPC_RESOURCE_EXHAUSTED_RETRY_KEY, false);
+
+        var builder = LHConfig.newBuilder()
+                .loadFromMap(Map.of(LHConfig.API_HOST_KEY, "earlier"))
+                .loadFromProperties(props);
+        defaults.clear();
+        props.clear();
+        var config = builder.build();
+        assertThat(config.getApiBootstrapHost()).isEqualTo("inherited");
+        assertThat(config.getApiProtocol()).isEqualTo("TLS");
+        assertThat(config.getApiBootstrapPort()).isEqualTo(2443);
+        assertThat(config.shouldRetryOnResourceExhausted()).isFalse();
+        assertThat(builder.loadFromMap(Map.of(LHConfig.API_HOST_KEY, "later"))
+                        .build()
+                        .getApiBootstrapHost())
+                .isEqualTo("later");
+    }
+
+    @Test
     void snapshotsMutableKeysAndValuesWhenLoadingEachSource() {
         var host = new StringBuilder("before");
         var key = new StringBuilder(LHConfig.TENANT_ID_KEY);

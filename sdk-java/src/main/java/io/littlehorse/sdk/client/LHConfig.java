@@ -196,9 +196,17 @@ public final class LHConfig {
         /** Captures client and worker keys and values as strings at load time. */
         public Builder loadFromMap(Map<?, ?> values) {
             Map<String, String> snapshot = new HashMap<>();
+            if (values instanceof Properties properties) {
+                // Include inherited defaults, then let explicit entries (including non-strings) win.
+                for (String name : properties.stringPropertyNames()) {
+                    if (isConfigKey(name)) {
+                        snapshot.put(name, properties.getProperty(name));
+                    }
+                }
+            }
             values.forEach((key, value) -> {
                 String name = Objects.toString(key, "");
-                if (name.startsWith("LHC_") || name.startsWith("LHW_")) {
+                if (isConfigKey(name)) {
                     snapshot.put(name, Objects.requireNonNull(value, name).toString());
                 }
             });
@@ -206,6 +214,11 @@ public final class LHConfig {
             return this;
         }
 
+        private static boolean isConfigKey(String name) {
+            return name.startsWith("LHC_") || name.startsWith("LHW_");
+        }
+
+        /** Loads inherited string defaults and explicitly supplied properties. */
         public Builder loadFromProperties(Properties properties) {
             return loadFromMap(properties);
         }
