@@ -3,6 +3,7 @@
 - [Proposal: Separating Configuration from Client State in the Java SDK](#proposal-separating-configuration-from-client-state-in-the-java-sdk)
   - [Background](#background)
   - [Proposed Solution](#proposed-solution)
+    - [Why a second `LHConfig`?](#why-a-second-lhconfig)
     - [Java SDK Changes](#java-sdk-changes)
       - [`LHConfig`](#lhconfig)
       - [`LHClient`](#lhclient)
@@ -18,15 +19,36 @@ Author: Jacob Snarr
 
 ## Background
 
-Two Task Workers may need the same connection settings and different Worker IDs. Today, sharing an `LHConfig` also shares its gRPC channels, OAuth tokens and generated Worker ID.
+We recently ran into a race condition when starting multiple Task Workers with the same `LHConfig`. If `LHW_TASK_WORKER_ID` was unset, two Workers could call `getTaskWorkerId()` at the same time and generate different IDs. Both IDs could reach the Server, but `LHConfig` kept only the last one.
 
-[#2618](https://github.com/littlehorse-enterprises/littlehorse/pull/2618) fixed a race when generating the ID. Reading `getTaskWorkerId()` can still modify the config, and users have no way to close its channels.
+If we restarted those Workers with the same `LHConfig`, both would use the ID it had saved. The Server could still have a host assigned to the other ID, leaving Tasks waiting for a Worker that was no longer polling.
+
+We fixed the race in [#2618](https://github.com/littlehorse-enterprises/littlehorse/pull/2618) by synchronizing the lookup and initialization of default values.
+
+**But why does calling a getter on `LHConfig` change the config in the first place?**
+
+The host and port of an LH Server are configuration. An open gRPC channel to that Server is runtime state.
+
+Once built, `LHConfig` should be immutable and free of runtime state. Today it stores the generated Worker ID, caches gRPC channels and holds an OAuth client and a credentials provider that caches and refreshes access tokens. Users have no way to close those channels through `LHConfig`.
 
 ## Proposed Solution
 
-We'll introduce two final classes in `io.littlehorse.sdk.client`. Share an immutable `LHConfig` to reuse settings. Share an `LHClient` to also reuse connections and OAuth tokens.
+We'll split the responsibilities of `LHConfig` between two final classes in `io.littlehorse.sdk.client`.
+
+- `LHConfig` is an immutable snapshot of the settings and their defaults, including an optional Worker ID.
+- `LHClient` owns the gRPC channels and OAuth token cache. The application closes the client when it's done using those connections.
+
+The two Workers from the example above can now share a connection without sharing an identity. If we don't configure a Worker ID, each Worker generates its own and keeps it for its lifetime.
 
 [#2636](https://github.com/littlehorse-enterprises/littlehorse/issues/2636) tracks the Java SDK changes. No protobuf or LH Server changes are required.
+
+### Why a second `LHConfig`?
+
+Existing applications call `config.getBlockingStub()` without creating a client. Removing that method would break them. Storing an `LHClient` inside the existing `LHConfig` would preserve those calls, but the config would still own the connections.
+
+Consider `getTaskWorkerId()` again. Today it returns a `String`, generating an ID if necessary. The new `LHConfig` returns an `Optional<String>` so the Worker can tell when to generate its own ID. Changing the return type in place would break applications already compiled against the SDK.
+
+By putting the new `LHConfig` in a separate package, we can leave `io.littlehorse.sdk.common.config.LHConfig` and its subclasses alone in 1.x. Users can migrate one Worker or Workflow at a time.
 
 ### Java SDK Changes
 
