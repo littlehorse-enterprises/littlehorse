@@ -85,7 +85,7 @@ void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws Interrup
 
 #### Shutdown
 
-- **Close Workers first.** `worker.close()` stops polling and waits up to 30 seconds for Tasks and result reports, including retries. Use `worker.closeWithTimeout(Duration)` to override the timeout.
+- **Close Workers first.** For Workers created with `usingClient()`, `close()` stops polling and waits up to 30 seconds for Tasks and result reports, including retries. `closeWithTimeout(Duration)` overrides the timeout, returns `void` and declares no checked exceptions.
 - **On timeout**, the Worker cancels pending reports and releases its ID reservation before returning. Unreported Tasks may run again. Closing a Worker always leaves its client open.
 - **Close the client last.** `LHClient` implements `AutoCloseable`. Its `public void close()` releases its resources, declares no checked exceptions and is safe to repeat.
 - Closing the client early stops its Workers and cancels outstanding calls. New calls fail even through previously obtained stubs.
@@ -94,7 +94,7 @@ void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws Interrup
 
 ### Migrating in 1.x
 
-Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig` without recompiling. We preserve its constructors, builder, subclass hooks, stub methods, lazy defaults and all Worker and Workflow APIs that accept it. Legacy Workers still share one ID per config and close without waiting for Tasks.
+Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig` without recompiling. We preserve its constructors, builder, subclass hooks, stub methods, lazy defaults and all Worker and Workflow APIs that accept it. Legacy Workers still share one ID per config. Both `close()` and `closeWithTimeout(Duration)` shut them down without waiting for Tasks.
 
 **Migrate Workflow creation and registration together.** A stub doesn't supply type adapters. Even when replacing `Workflow.newWorkflow(name, fn)`, pass the registry at creation. Otherwise, a UUID mapped to `INT` by an adapter could become a `STR`.
 
@@ -109,7 +109,7 @@ Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig`
 
 - **Mixed applications.** Import one `LHConfig` and fully qualify the other. Reuse the original sources and registrations. Subclass overrides don't carry over automatically.
 - **Frameworks.** `Workflow.create()` and `LHTaskWorker.usingClient()` accept an optional placeholder map. With or without an explicit Worker ID, `usingClient()` also accepts a custom `LHTaskMethodResolver` after the map. The new `LHConfig` will support `configNames()`.
-- **Test utilities.** Keep existing config injection in 1.x. Tests can opt into an injected `LHClient`. The extension closes Workers before closing clients it created.
+- **Test utilities.** In 1.x, `@WithWorkers` keeps using legacy Workers with config injection. Tests that opt into `LHClient` injection use Workers created with `usingClient()`. The extension closes Workers before closing clients it created.
 
 ### Possible Changes in 2.0
 
