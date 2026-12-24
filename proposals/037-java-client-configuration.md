@@ -21,7 +21,9 @@ Author: Jacob Snarr
 
 We recently ran into a race condition when starting multiple Task Workers with the same `LHConfig`. If `LHW_TASK_WORKER_ID` was unset, two Workers could call `getTaskWorkerId()` at the same time and generate different IDs. Both IDs could reach the Server, but `LHConfig` kept only the last one.
 
-If we restarted those Workers with the same `LHConfig`, both would use the ID it had saved. The Server could still have a host assigned to the other ID, leaving Tasks waiting for a Worker that was no longer polling.
+If we recreated both Workers with the same `LHConfig`, they'd use the saved ID. On a multi-host cluster, the Server could still assign a host to the other ID, leaving Tasks waiting for a Worker that was no longer polling.
+
+Each time the Server receives a heartbeat for a `TaskDef`, it removes Workers in that group whose last heartbeat was at least 90 seconds ago.
 
 We fixed the race in [#2618](https://github.com/littlehorse-enterprises/littlehorse/pull/2618) by synchronizing the lookup and initialization of default values.
 
@@ -35,10 +37,10 @@ Once built, `LHConfig` should be immutable and free of runtime state. Today it s
 
 We'll split the responsibilities of `LHConfig` between two final classes in `io.littlehorse.sdk.client`.
 
-- `LHConfig` is an immutable snapshot of the settings and their defaults, including an optional Worker ID.
-- `LHClient` owns the gRPC channels and OAuth token cache. The application closes the client when it's done using those connections.
+- `LHConfig` is an immutable snapshot of the settings, including a Worker ID if the user supplied one.
+- `LHClient` owns the gRPC channels, OAuth token cache and default Worker ID. The application closes the client when it's done using those connections.
 
-The two Workers from the example above can now share a connection without sharing an identity. If we don't configure a Worker ID, each Worker generates its own and keeps it for its lifetime.
+If we close a `greet` Worker and create its replacement with the same `LHClient`, both use the same default ID. The Server can reuse the existing registration for `greet`.
 
 [#2636](https://github.com/littlehorse-enterprises/littlehorse/issues/2636) tracks the Java SDK changes. No protobuf or LH Server changes are required.
 
@@ -46,9 +48,9 @@ The two Workers from the example above can now share a connection without sharin
 
 Existing applications call `config.getBlockingStub()` without creating a client. Removing that method would break them. Storing an `LHClient` inside the existing `LHConfig` would preserve those calls, but the config would still own the connections.
 
-Consider `getTaskWorkerId()` again. Today it returns a `String`, generating an ID if necessary. The new `LHConfig` returns an `Optional<String>` so the Worker can tell when to generate its own ID. Changing the return type in place would break applications already compiled against the SDK.
+Consider `getTaskWorkerId()` again. Today it returns a `String`, generating an ID if necessary. The new `LHConfig` returns an `Optional<String>` containing only the configured ID. Changing the return type in place would break applications already compiled against the SDK.
 
-By putting the new `LHConfig` in a separate package, we can leave `io.littlehorse.sdk.common.config.LHConfig` and its subclasses alone in 1.x. Users can migrate one Worker or Workflow at a time.
+Existing subclasses can also change properties and override getters. A separate, final class lets us guarantee immutability while keeping `io.littlehorse.sdk.common.config.LHConfig` and its subclasses working in 1.x.
 
 ### Java SDK Changes
 
@@ -61,7 +63,7 @@ LHConfig config = LHConfig.newBuilder().loadFromEnvVariables().build();
 ```
 
 - Load sources explicitly. Later values win. Each `build()` resolves defaults and captures an independent snapshot.
-- `build()` validates recognized `LHC_*` and `LHW_*` settings, even without Workers. For example, a blank `LHW_TASK_WORKER_ID` fails validation. Omit it to let each Worker choose its ID.
+- `build()` validates recognized `LHC_*` and `LHW_*` settings, even without Workers. A blank `LHW_TASK_WORKER_ID` fails validation. Omit it to let the client generate an ID.
 - Incomplete mTLS or OAuth credentials and gRPC certificates with `PLAINTEXT` fail validation. The OAuth CA is independent of gRPC.
 - Applications own registered adapters and interceptors. These must be thread-safe. If we adopt [Proposal 036](https://github.com/littlehorse-enterprises/littlehorse/pull/2713), both builders will support `setJsonCodec()` under the same rules.
 
@@ -76,13 +78,14 @@ try (LHClient client = LHClient.open(config)) {
 ```
 
 - Reuse one thread-safe client across calls. Each `open(config)` creates an independent client.
+- `open()` uses `LHW_TASK_WORKER_ID` as the default Worker ID if set. Otherwise, it generates one random ID for the lifetime of the client.
 - `client.getConfig()` returns the immutable `LHConfig` used to open the client.
 - Both `build()` and `open()` work offline. The client reads certificates and opens channels on first use, then fetches tokens as needed.
 - `getBlockingStub()`, `getAsyncStub()` and `getFutureStub()` retain the host, port and Tenant options.
 
 ### Task Workers and Workflows
 
-Workflows can compile offline using the adapter registry. Registration and Task Workers can share a client.
+Workflows can compile offline using the adapter registry. Registration and Task Workers can share a client. Workers sharing a client use the same settings for thread count and in-flight Tasks.
 
 ```java
 void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws InterruptedException {
@@ -101,14 +104,16 @@ void run(LHConfig config, Object tasks, CountDownLatch shutdown) throws Interrup
 
 #### Worker IDs
 
-- `LHTaskWorker.usingClient(tasks, "greet", "worker-1", client)` overrides `LHW_TASK_WORKER_ID` for one Worker. If neither supplies an ID, the Worker generates one for its lifetime. `worker.getTaskWorkerId()` returns the effective ID.
-- `start()` rejects duplicate IDs for the same resolved `TaskDef` on one client. Registration alone reserves nothing. A failed start or completed shutdown releases the Worker's reservation.
-- Applications coordinate explicit IDs across clients and processes. Workers sharing a client use the same settings for thread count and in-flight Tasks.
+- `LHTaskWorker.usingClient(tasks, "greet", "worker-1", client)` overrides the client's default ID for one Worker. `worker.getTaskWorkerId()` returns the effective ID as soon as the Worker is constructed.
+- Different `TaskDef`s can share an ID. Concurrent Workers for the same `TaskDef` need distinct IDs. For more concurrency within one Worker, increase `LHW_NUM_WORKER_THREADS`.
+- `start()` atomically reserves the ID on the client for the resolved `TaskDef` and rejects duplicates. Construction and `TaskDef` registration reserve nothing. A failed start releases only the reservation it acquired. Heartbeat retries retain it.
+- To preserve an ID across clients or process restarts, configure a stable ID per replica. Stop the previous Worker before reusing its ID.
 
 #### Shutdown
 
-- **Close Workers first.** For Workers created with `usingClient()`, `close()` stops polling and waits up to 30 seconds for Tasks and result reports, including retries. `closeWithTimeout(Duration)` overrides the timeout, returns `void` and declares no checked exceptions.
-- **On timeout**, the Worker cancels pending reports and releases its ID reservation before returning. Unreported Tasks may run again. Closing a Worker always leaves its client open.
+- **Close Workers first.** For Workers created with `usingClient()`, `close()` stops heartbeats and polling, then waits up to 30 seconds for Tasks and result reports, including retries. `closeWithTimeout(Duration)` overrides the timeout, returns `void` and declares no checked exceptions.
+- **On timeout**, the Worker cancels pending reports and retries. Task code may still be running, and unreported Tasks may run again.
+- **To replace a Worker**, wait for either close method to return. Both release the local reservation even on timeout and leave the client open. Late callbacks cannot resume polling or reporting.
 - **Close the client last.** `LHClient` implements `AutoCloseable`. Its `public void close()` releases its resources, declares no checked exceptions and is safe to repeat.
 - Closing the client early stops its Workers and cancels outstanding calls. New calls fail even through previously obtained stubs.
 
@@ -131,7 +136,7 @@ Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig`
 
 - **Mixed applications.** Import one `LHConfig` and fully qualify the other. Reuse the original sources and registrations. Subclass overrides don't carry over automatically.
 - **Frameworks.** `Workflow.create()` and `LHTaskWorker.usingClient()` accept an optional placeholder map. With or without an explicit Worker ID, `usingClient()` also accepts a custom `LHTaskMethodResolver` after the map. The new `LHConfig` will support `configNames()`.
-- **Test utilities.** In 1.x, `@WithWorkers` keeps using legacy Workers with config injection. Tests that opt into `LHClient` injection use Workers created with `usingClient()`. The extension closes Workers before closing clients it created.
+- **Test utilities.** In 1.x, `@WithWorkers` and `@LHTaskMethod` use legacy Workers by default. Requesting `LHClient` injection switches both to the injected client, even if the test also requests the legacy `LHConfig`. The extension closes Workers before closing clients it created.
 
 ### Possible Changes in 2.0
 
@@ -142,5 +147,7 @@ Existing applications can keep using `io.littlehorse.sdk.common.config.LHConfig`
 
 | Alternative | Tradeoff |
 |-------------|----------|
-| Make the existing `LHConfig` immutable in place. | Subclasses can change properties and override getters. Freezing those values would change their behavior. |
+| Make the existing `LHConfig` immutable in place. | Freezing properties would change how existing subclasses behave. |
+| Name the new class `LHClientConfig`. | This avoids import conflicts during migration. We prefer the familiar `LHConfig` because the settings also apply to Workers and offline Workflow compilation. |
+| Generate an ID per Worker. | Replacing a Worker would leave its previous ID eligible for host assignments until the Server removes it. |
 | Make the existing `LHConfig` closeable. | Two Workers sharing settings would still share a connection lifecycle. Closing the config for one would affect both. |
