@@ -13,6 +13,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -200,7 +201,7 @@ public final class LHConfig {
     /** Combines sources in order. Later values override earlier values for the same key. */
     public static final class Builder {
         private final ConfigSource source = ConfigSource.newSource("LHC_", "LHW_");
-        private final List<LHTypeAdapter<?>> adapters = new ArrayList<>();
+        private final Map<Class<?>, LHTypeAdapter<?>> adapters = new LinkedHashMap<>();
         private final List<ClientInterceptor> interceptors = new ArrayList<>();
 
         private Builder() {}
@@ -257,9 +258,16 @@ public final class LHConfig {
             return this;
         }
 
-        /** Registers an adapter. Building fails if multiple adapters target the same Java type. */
+        /** Registers an adapter, rejecting missing or duplicate Java types immediately. */
         public Builder addTypeAdapter(LHTypeAdapter<?> adapter) {
-            adapters.add(Objects.requireNonNull(adapter, "adapter"));
+            Objects.requireNonNull(adapter, "adapter");
+            Class<?> type = adapter.getTypeClass();
+            if (type == null) {
+                throw new IllegalArgumentException("An adapter must declare its Java type");
+            }
+            if (adapters.putIfAbsent(type, adapter) != null) {
+                throw new IllegalArgumentException("An adapter for " + type.getName() + " is already registered");
+            }
             return this;
         }
 

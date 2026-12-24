@@ -182,7 +182,29 @@ class ImmutableLHConfigTest {
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> second.getTypeAdapterRegistry().asMap().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> builder.addTypeAdapter(adapter).build()).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsDuplicateAdaptersWithoutReplacingTheOriginalOrBreakingLaterBuilds() {
+        var original = mock(LHStringAdapter.class);
+        var duplicate = mock(LHStringAdapter.class);
+        doReturn(UUID.class).when(original).getTypeClass();
+        doReturn(UUID.class).when(duplicate).getTypeClass();
+        var builder = LHConfig.newBuilder().addTypeAdapter(original);
+
+        assertThatThrownBy(() -> builder.addTypeAdapter(duplicate))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(UUID.class.getName());
+        assertThat(builder.build().getTypeAdapterRegistry().getForClass(UUID.class))
+                .contains(original);
+    }
+
+    @Test
+    void rejectsAdaptersWithoutATypeBeforeChangingTheBuilder() {
+        var builder = LHConfig.newBuilder();
+        var missingType = mock(LHStringAdapter.class);
+        assertThatThrownBy(() -> builder.addTypeAdapter(missingType)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(builder.build().getTypeAdapterRegistry().asMap()).isEmpty();
     }
 
     @Test
