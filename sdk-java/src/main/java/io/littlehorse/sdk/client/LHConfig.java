@@ -169,7 +169,10 @@ public final class LHConfig {
     private static URI tokenEndpoint(String url) {
         try {
             URI endpoint = new URI(url);
+            int port = endpoint.getPort();
             if (endpoint.getHost() != null
+                    && (port == -1 || (port >= 1 && port <= 65535))
+                    && endpoint.getRawFragment() == null
                     && ("https".equalsIgnoreCase(endpoint.getScheme())
                             || "http".equalsIgnoreCase(endpoint.getScheme()))) {
                 return endpoint;
@@ -177,7 +180,8 @@ public final class LHConfig {
         } catch (URISyntaxException ignored) {
             // The parser's exception includes the supplied URL, which may contain credentials.
         }
-        throw new IllegalArgumentException(OAUTH_ACCESS_TOKEN_URL_KEY + " must be an HTTP or HTTPS URL");
+        throw new IllegalArgumentException(OAUTH_ACCESS_TOKEN_URL_KEY
+                + " must be an HTTP or HTTPS URL without a fragment and with a valid port if specified");
     }
 
     /** Creates an empty builder. Environment variables are loaded only when requested. */

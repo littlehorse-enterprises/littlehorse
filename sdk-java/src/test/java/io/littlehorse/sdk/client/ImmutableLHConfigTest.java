@@ -238,7 +238,16 @@ class ImmutableLHConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"relative/token", "file:///token", "https://invalid host/token?secret=sensitive"})
+    @ValueSource(
+            strings = {
+                "relative/token",
+                "file:///token",
+                "https://invalid host/token?secret=sensitive",
+                "https://example.invalid:0/token",
+                "https://example.invalid:65536/token",
+                "https://example.invalid/token#sensitive",
+                "https://example.invalid/token#"
+            })
     void rejectsInvalidTokenEndpointsWithoutEchoingCredentials(String endpoint) {
         var builder = LHConfig.newBuilder()
                 .loadFromMap(Map.of(
@@ -252,6 +261,19 @@ class ImmutableLHConfigTest {
                 .hasMessageNotContaining("sensitive")
                 .hasMessageNotContaining("test-secret")
                 .hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://localhost:1/token", "https://example.invalid:65535/token?tenant=a%23b"})
+    void keepsValidTokenEndpointPortsAndQueries(String endpoint) {
+        var config = LHConfig.newBuilder()
+                .loadFromMap(Map.of(
+                        LHConfig.OAUTH_CLIENT_ID_KEY, "client",
+                        LHConfig.OAUTH_CLIENT_SECRET_KEY, "test-secret",
+                        LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY, endpoint))
+                .build();
+
+        assertThat(config.getOauthConfig().orElseThrow().getTokenEndpointURI()).isEqualTo(URI.create(endpoint));
     }
 
     @ParameterizedTest
