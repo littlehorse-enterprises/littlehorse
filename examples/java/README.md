@@ -31,29 +31,6 @@ The quickstart uses:
 
 Most Java examples start a long-lived worker process. Keep that command running and use another terminal for `lhctl run ...`.
 
-## Sharing an LHConfig
-
-Each `LHConfig` has its own internal runtime for gRPC channels and OAuth tokens.
-The [basic example](./basic/src/main/java/io/littlehorse/examples/BasicExample.java)
-loads `~/.config/littlehorse.config` if present and passes one config to the
-workflow and task worker. You can also start with the SDK defaults.
-
-```java
-var builder = LHConfig.newBuilder();
-LHConfig config = builder.build();
-
-var blocking = config.getBlockingStub();
-var async = config.getAsyncStub(); // Same endpoint and channel as the blocking stub.
-```
-
-Stubs from the same config reuse one channel per host and port and share the
-cached OAuth token when OAuth is enabled. Call `builder.build()` again for
-independent channels and a separate token cache. Each build takes a snapshot
-of the builder's settings. Existing code using `new LHConfig(props)` still works.
-
-The [gRPC interceptor example](./grpc-interceptor/README.md) shows how to
-collect metrics for both workflow registration and worker polling with one config.
-
 ## Java Example Index
 
 - [`await-workflow-event/`](./await-workflow-event/README.md): Wait for `WorkflowEvent`.
@@ -68,7 +45,6 @@ collect metrics for both workflow registration and worker polling with one confi
 - [`exception-handler/`](./exception-handler/README.md): Error handling paths.
 - [`expressions/`](./expressions/README.md): Expressions and variable manipulation.
 - [`external-event/`](./external-event/README.md): Wait for external events.
-- [`grpc-interceptor/`](./grpc-interceptor/README.md): Collect gRPC metrics across stubs and workers.
 - [`hierarchical-workflow/`](./hierarchical-workflow/README.md): Hierarchical workflows.
 - [`hundred-tasks/`](./hundred-tasks/README.md): High-volume task fanout example.
 - [`inline-struct-placeholder/`](./inline-struct-placeholder/README.md): InlineStruct task IO with placeholders.

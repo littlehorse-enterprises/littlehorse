@@ -21,6 +21,11 @@ import org.slf4j.LoggerFactory;
  * This example shows how to plug a custom gRPC ClientInterceptor into the
  * LittleHorse Java client SDK.
  *
+ * The LHConfig constructor accepts a varargs list of io.grpc.ClientInterceptor.
+ * Every gRPC channel created by the SDK (for the blocking stub used to register
+ * metadata as well as the task worker's stubs) will be wrapped with the provided
+ * interceptors.
+ *
  * Here we use Micrometer's MetricCollectingClientInterceptor to expose gRPC client
  * metrics, and we serve them over an HTTP /metrics endpoint (via Javalin) that
  * Prometheus can scrape.
@@ -47,9 +52,7 @@ public class GrpcInterceptorExample {
         File configPath = Path.of(System.getProperty("user.home"), ".config/littlehorse.config")
                 .toFile();
         if (configPath.exists()) {
-            try (var input = new FileInputStream(configPath)) {
-                props.load(input);
-            }
+            props.load(new FileInputStream(configPath));
         }
         return props;
     }
@@ -64,15 +67,15 @@ public class GrpcInterceptorExample {
     }
 
     public static void main(String[] args) throws IOException {
+        // Let's prepare the configurations
+        Properties props = getConfigProps();
+
         // 1. Create a Micrometer registry and a gRPC client interceptor that records metrics.
         PrometheusMeterRegistry prometheusRegistry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         MetricCollectingClientInterceptor interceptor = new MetricCollectingClientInterceptor(prometheusRegistry);
 
-        // 2. Register the interceptor once for every channel this config creates.
-        LHConfig config = LHConfig.newBuilder()
-                .loadFromProperties(getConfigProps())
-                .addClientInterceptor(interceptor)
-                .build();
+        // 2. Pass the interceptor into LHConfig. The SDK applies it to every gRPC channel it creates.
+        LHConfig config = new LHConfig(props, interceptor);
 
         // 3. Expose the collected gRPC client metrics over an HTTP endpoint Prometheus can scrape.
         Javalin app = Javalin.create(javalinConfig -> javalinConfig.routes.get(
@@ -81,12 +84,18 @@ public class GrpcInterceptorExample {
         app.start(METRICS_PORT);
         log.info("Serving Prometheus metrics at http://localhost:{}{}", METRICS_PORT, METRICS_PATH);
 
-        // 4. Use the same config to collect metrics for registration and worker polling.
+        // New workflow
         Workflow workflow = getWorkflow(config);
+        // New worker
         LHTaskWorker worker = getTaskWorker(config);
 
+        // Register task
         worker.registerTaskDef();
+
+        // Register a workflow
         workflow.registerWfSpec(config.getBlockingStub());
+
+        // Run the worker
         worker.start();
     }
 }

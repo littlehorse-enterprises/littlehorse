@@ -3,25 +3,20 @@
 This example shows how to configure a custom gRPC `ClientInterceptor` for the
 LittleHorse Java client SDK.
 
-Register the interceptor once on the builder. In
-[`GrpcInterceptorExample.java`](./src/main/java/io/littlehorse/examples/GrpcInterceptorExample.java),
-the worker and the blocking stub used to register the workflow share one `LHConfig`.
+`LHConfig` accepts a varargs list of `io.grpc.ClientInterceptor`. Every gRPC
+channel created by the SDK (for both the blocking stub and the task worker's
+stubs) is wrapped with the interceptors you provide:
 
 ```java
 PrometheusMeterRegistry prometheusRegistry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
 MetricCollectingClientInterceptor interceptor = new MetricCollectingClientInterceptor(prometheusRegistry);
 
-LHConfig config = LHConfig.newBuilder()
-        .loadFromProperties(getConfigProps())
-        .addClientInterceptor(interceptor)
-        .build();
+LHConfig config = new LHConfig(props, interceptor);
 ```
 
-The constructor `new LHConfig(props, interceptor)` also works.
-If the worker polls a different host or port, the SDK creates a separate channel
-with the same interceptor. Micrometer records calls on both channels, even when
-`LHC_GRPC_RESOURCE_EXHAUSTED_RETRY` is `false`. Javalin serves the metrics for
-Prometheus to scrape.
+In this example we use Micrometer's `MetricCollectingClientInterceptor` to record
+gRPC client metrics, and a Javalin web server exposes them over an HTTP endpoint
+that Prometheus can scrape.
 
 > **Note:** This example starts a Javalin web server on port `8080` and serves the
 > metrics at `/metrics`. Make sure that port `8080` is free before running it.
