@@ -70,8 +70,9 @@ public final class PollTaskStub implements AutoCloseable {
                 .build());
     }
 
-    public void acquireNextPermit() throws InterruptedException {
+    public void waitForAnyFreeSlot() throws InterruptedException {
         semaphore.acquire();
+        semaphore.release();
     }
 
     @Override
@@ -98,8 +99,8 @@ public final class PollTaskStub implements AutoCloseable {
             } else {
                 log.info("Didn't successfully claim a task");
             }
-            semaphore.release();
             ready.set(true);
+            semaphore.release();
         }
 
         @Override

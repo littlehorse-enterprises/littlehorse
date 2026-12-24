@@ -30,7 +30,7 @@ public class PollThread extends Thread implements Closeable {
                     pollClient.doNext();
                 } else {
                     // stop requests until it receives enough responses
-                    pollClient.acquireNextPermit();
+                    pollClient.waitForAnyFreeSlot();
                 }
                 if (pollClient.isClosed()) {
                     stillRunning = false;
