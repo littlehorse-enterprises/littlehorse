@@ -209,9 +209,7 @@ var deleteWfRunCmd = &cobra.Command{
 		littlehorse.PrintResp(getGlobalClient(cmd).DeleteWfRun(
 			requestContext(cmd),
 			&lhproto.DeleteWfRunRequest{
-				Id: &lhproto.WfRunId{
-					Id: wfRunId,
-				},
+				Id: littlehorse.StrToWfRunId(wfRunId),
 			},
 		))
 	},
