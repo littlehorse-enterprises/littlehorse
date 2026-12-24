@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -126,6 +127,26 @@ class ImmutableLHConfigTest {
         assertThatThrownBy(() -> second.getTypeAdapterRegistry().asMap().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> builder.addTypeAdapter(adapter).build()).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void requiresTlsForGrpcCertificatesEvenWhenProtocolIsOmitted() {
+        var ca = LHConfig.newBuilder().loadFromMap(Map.of(LHConfig.CA_CERT_KEY, "ca.pem"));
+        var mtls = LHConfig.newBuilder()
+                .loadFromMap(Map.of(
+                        LHConfig.API_PROTOCOL_KEY, "PLAINTEXT",
+                        LHConfig.CLIENT_CERT_KEY, "cert.pem",
+                        LHConfig.CLIENT_KEY_KEY, "key.pem"));
+
+        for (var builder : List.of(ca, mtls)) {
+            assertThatThrownBy(builder::build)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(LHConfig.API_PROTOCOL_KEY);
+            assertThat(builder.loadFromMap(Map.of(LHConfig.API_PROTOCOL_KEY, "TLS"))
+                            .build()
+                            .getApiProtocol())
+                    .isEqualTo("TLS");
+        }
     }
 
     @Test

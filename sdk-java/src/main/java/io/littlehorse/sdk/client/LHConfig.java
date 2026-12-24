@@ -101,6 +101,9 @@ public final class LHConfig {
         if (clientCert.isPresent() != clientKey.isPresent()) {
             throw new IllegalArgumentException(CLIENT_CERT_KEY + " and " + CLIENT_KEY_KEY + " must be set together");
         }
+        if (apiProtocol.equals("PLAINTEXT") && (caCert.isPresent() || clientCert.isPresent())) {
+            throw new IllegalArgumentException(API_PROTOCOL_KEY + " must be TLS when gRPC certificates are configured");
+        }
         oauthConfig = readOAuthConfig(props);
 
         taskWorkerId = Optional.ofNullable(value(props, TASK_WORKER_ID_KEY, null));
