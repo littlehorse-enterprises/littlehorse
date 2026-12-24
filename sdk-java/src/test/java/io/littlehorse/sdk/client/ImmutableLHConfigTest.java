@@ -240,6 +240,26 @@ class ImmutableLHConfigTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void allowsOAuthCaWithPlaintextGrpc(boolean explicitPlaintext, @TempDir Path dir) {
+        var oauthCa = dir.resolve("oauth-ca.pem");
+        var builder = LHConfig.newBuilder()
+                .loadFromMap(Map.of(
+                        LHConfig.OAUTH_CLIENT_ID_KEY, "client",
+                        LHConfig.OAUTH_CLIENT_SECRET_KEY, "test-secret",
+                        LHConfig.OAUTH_ACCESS_TOKEN_URL_KEY, "https://example.invalid/token",
+                        LHConfig.OAUTH_CA_CERT_KEY, oauthCa));
+        if (explicitPlaintext) {
+            builder.loadFromMap(Map.of(LHConfig.API_PROTOCOL_KEY, "PLAINTEXT"));
+        }
+
+        var config = builder.build();
+        assertThat(config.getApiProtocol()).isEqualTo("PLAINTEXT");
+        assertThat(config.getCaCert()).isEmpty();
+        assertThat(config.getOauthConfig().orElseThrow().getCaCert()).isEqualTo(oauthCa.toFile());
+    }
+
     @Test
     void capturesTlsAndOAuthSettingsWithoutReadingCertificates(@TempDir Path dir) {
         var ca = dir.resolve("ca.pem");
