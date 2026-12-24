@@ -109,7 +109,7 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
 
         ThreadRunIterator threadRunIterator = wfRun.getThreadRunIterator();
 
-        while (threadRunIterator.hasNext()) {
+        while (startingThread != Integer.MAX_VALUE && threadRunIterator.hasNext()) {
             ThreadRunModel thread = threadRunIterator.next();
             if (thread.getNumber() < startingThread) {
                 continue;
@@ -183,6 +183,12 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
         boolean deletedAllEvents = manager.tryToDeleteAllExternalEventsFor(wfRunId, maxDeletesInOneCommand);
         if (!deletedAllEvents) {
             log.debug("Not done deleting external events for {}", wfRunId);
+            return DeleteWfRunBookmark.newBuilder()
+                    .setLastThreadRunNumber(Integer.MAX_VALUE)
+                    .build();
+        }
+
+        if (!manager.tryToDeleteTaskStateFor(wfRunId, maxDeletesInOneCommand)) {
             return DeleteWfRunBookmark.newBuilder()
                     .setLastThreadRunNumber(Integer.MAX_VALUE)
                     .build();
