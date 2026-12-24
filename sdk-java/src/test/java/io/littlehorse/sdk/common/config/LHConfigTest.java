@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.grpc.CallOptions;
+import io.grpc.Channel;
+import io.grpc.ClientCall;
+import io.grpc.ClientInterceptor;
+import io.grpc.MethodDescriptor;
+import io.littlehorse.sdk.common.proto.LittleHorseGrpc;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -11,10 +17,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import net.datafaker.Faker;
 import org.assertj.core.util.Files;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.SetEnvironmentVariable;
 
 public class LHConfigTest {
@@ -125,6 +134,28 @@ public class LHConfigTest {
         LHConfig config = new LHConfig(Map.of(LHConfig.GRPC_RESOURCE_EXHAUSTED_RETRY_KEY, "false"));
 
         assertThat(config.shouldRetryOnResourceExhausted()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false"})
+    void shouldApplyClientInterceptorsRegardlessOfResourceExhaustedRetry(String retry) {
+        AtomicInteger interceptedCalls = new AtomicInteger();
+        ClientInterceptor interceptor = new ClientInterceptor() {
+            @Override
+            public <ReqT, RespT> ClientCall<ReqT, RespT> interceptCall(
+                    MethodDescriptor<ReqT, RespT> method, CallOptions callOptions, Channel next) {
+                interceptedCalls.incrementAndGet();
+                return next.newCall(method, callOptions);
+            }
+        };
+        LHConfig config = LHConfig.newBuilder()
+                .loadFromMap(Map.of(LHConfig.GRPC_RESOURCE_EXHAUSTED_RETRY_KEY, retry))
+                .addClientInterceptor(interceptor)
+                .build();
+
+        config.getBlockingStub().getChannel().newCall(LittleHorseGrpc.getGetServerVersionMethod(), CallOptions.DEFAULT);
+
+        assertThat(interceptedCalls).hasValue(1);
     }
 
     @Test
