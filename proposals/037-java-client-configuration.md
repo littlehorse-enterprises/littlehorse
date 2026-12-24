@@ -42,12 +42,7 @@ We'll have to maintain both classes during the transition, and code that uses bo
 
 ### Using `LHClient`
 
-Today, `new LHTaskWorker(tasks, name, config)` gets its gRPC stub by calling `config.getBlockingStub()`. Since the new `LHConfig` won't manage connections, I propose adding two factory methods so we can pass a client to the Worker directly.
-
-- `LHClient.open(config)` creates a client that the application is responsible for closing.
-- `LHTaskWorker.newWorker(tasks, name, client)` creates a Worker that uses the supplied client and leaves it open when the Worker stops.
-
-I prefer a separate factory here because adding a constructor that takes an `LHClient` would make some existing calls ambiguous when Java has to infer the type of the third argument.
+Today, each Task Worker gets its gRPC stub by calling `config.getBlockingStub()`. With the new `LHConfig`, we'd open an `LHClient` and pass it to the Workers that should share its connections.
 
 Suppose we've registered the `greet` and `send-email` TaskDefs and `tasks` implements both Task methods. We could run both Workers on the same client until our application signals the `shutdown` latch.
 
@@ -55,17 +50,19 @@ Suppose we've registered the `greet` and `send-email` TaskDefs and `tasks` imple
 LHConfig config = LHConfig.newBuilder().loadFromEnvVariables().build();
 
 try (LHClient client = LHClient.open(config);
-        LHTaskWorker greet = LHTaskWorker.newWorker(tasks, "greet", client);
-        LHTaskWorker email = LHTaskWorker.newWorker(tasks, "send-email", client)) {
+        LHTaskWorker greet = new LHTaskWorker(tasks, "greet", client);
+        LHTaskWorker email = new LHTaskWorker(tasks, "send-email", client)) {
     greet.start();
     email.start();
     shutdown.await();
 }
 ```
 
-Closing the client cancels outstanding RPCs for both Workers. Since `LHClient` implements `AutoCloseable`, we declare it first in the `try` block so Java closes it last.
+> The example uses an `LHTaskWorker` constructor overload for illustration. While outside the scope of this proposal, I'd prefer to introduce a static factory method `LHTaskWorker.newWorker(tasks, name, client)` to standardize our SDK conventions for creating new objects and avoid introducing ambiguous constructor calls.
 
-Unless we set `LHW_TASK_WORKER_ID`, the client generates one default Worker ID for its lifetime. Both Workers can use it because they poll for different TaskDefs. To run a second `greet` Worker concurrently, we'd give it a different ID with `LHTaskWorker.newWorker(tasks, "greet", id, client)`.
+Closing a Worker leaves the client open for the other Worker, but closing the client cancels outstanding RPCs for both. Since `LHClient` implements `AutoCloseable`, we declare it first in the `try` block so Java closes it last.
+
+Unless we set `LHW_TASK_WORKER_ID`, the client generates one default Worker ID for its lifetime. Both Workers can use it because they poll for different TaskDefs, but two `greet` Workers running concurrently would need distinct IDs.
 
 A framework that manages our Workers could also manage their client. For example, [`lh-quarkus`](https://github.com/littlehorse-enterprises/lh-quarkus) is a separate project that uses the LittleHorse Java SDK to [start and stop Task Workers](https://github.com/littlehorse-enterprises/lh-quarkus/blob/88282bccb55c404e7b0acd077f3e69d27843350d/extensions/littlehorse-quarkus/runtime/src/main/java/io/littlehorse/quarkus/runtime/LHRecorder.java#L126-L144) for Quarkus applications.
 
@@ -82,7 +79,7 @@ Existing applications can continue using the original `LHConfig` and all APIs th
 | `new LHConfig()` | `LHConfig.newBuilder().loadFromEnvVariables().build()` |
 | `config.getBlockingStub()` | `client.getBlockingStub()` |
 | `config.getTaskDef(name)` | `client.getTaskDef(name)` |
-| `new LHTaskWorker(tasks, name, config)` | `LHTaskWorker.newWorker(tasks, name, client)` |
+| `new LHTaskWorker(tasks, name, config)` | Pass the shared `LHClient` when creating the Worker. |
 | `config.getTaskWorkerId()` to find a Worker's ID | `worker.getTaskWorkerId()` |
 | `workflow.registerWfSpec(config)` | Pass the config when creating the Workflow, then call `workflow.registerWfSpec(client.getBlockingStub())`. |
 
