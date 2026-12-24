@@ -6,18 +6,22 @@ import { getWfRun, WfRunResponse } from '@/app/actions/getWfRun'
 import { routes } from '@/app/routes'
 import { wfRunIdToPath } from '@/app/utils'
 import { Separator } from '@/components/ui/separator'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Clock, Workflow } from 'lucide-react'
 import { useWhoAmI } from '@/contexts/WhoAmIContext'
 import { FC, useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { ChildWorkflows } from './ChildWorkflows'
 import { Details } from './Details'
+import { ExecutionTimeline } from './ExecutionTimeline'
 import { Variables } from './Variables'
 
 export const WfRun: FC<WfRunResponse> = wfRunData => {
   const { tenantId } = useWhoAmI()
   const wfRunId = wfRunData.wfRun.id
   const searchParams = useSearchParams()
+  const [view, setView] = useState('diagram')
   const selectedNumber = searchParams.get('threadRunNumber')
   const threadRunNumber = selectedNumber === null ? undefined : Number(selectedNumber)
   const swrKey = wfRunId ? `wfRun/${tenantId}/${wfRunIdToPath(wfRunId)}/${selectedNumber ?? 'entrypoint'}` : null
@@ -64,14 +68,35 @@ export const WfRun: FC<WfRunResponse> = wfRunData => {
 
       <Details {...wfRun} selectedThread={selectedThread} />
 
-      <Diagram
-        spec={wfSpec}
-        definitionId={wfSpecUrl ?? `inline/${wfRunIdToPath(wfRunId)}`}
-        wfRun={wfRun}
-        onThreadChange={onThreadChange}
-        variables={variables}
-      />
-
+      <Tabs value={view} onValueChange={setView}>
+        <TabsList aria-label="Workflow run view">
+          <TabsTrigger value="diagram" className="gap-2">
+            <Workflow size={16} />
+            Workflow diagram
+          </TabsTrigger>
+          <TabsTrigger value="timeline" className="gap-2">
+            <Clock size={16} />
+            Execution timeline
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="diagram">
+          <Diagram
+            spec={wfSpec}
+            definitionId={wfSpecUrl ?? `inline/${wfRunIdToPath(wfRunId)}`}
+            wfRun={wfRun}
+            onThreadChange={onThreadChange}
+            variables={variables}
+          />
+        </TabsContent>
+        <TabsContent value="timeline">
+          <ExecutionTimeline
+            wfRun={wfRun}
+            wfSpec={wfSpec}
+            onSelectThread={onThreadChange}
+            onShowInDiagram={() => setView('diagram')}
+          />
+        </TabsContent>
+      </Tabs>
       {wfRun.id && (
         <>
           <Variables

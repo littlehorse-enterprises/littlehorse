@@ -111,6 +111,8 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   const searchParams = useSearchParams()
   const urlThreadRunNumber = searchParams.get('threadRunNumber')
   const threadRunNumber = urlThreadRunNumber ? parseInt(urlThreadRunNumber, 10) : null
+  const requestedNode = wfRun ? searchParams.get('node') : null
+  const requestedPosition = searchParams.get('nodeRunPosition')
   const threadName = searchParams.get('thread')
   const resolvedThread = useMemo(
     () => threadFromUrl(wfRun, spec, Number.isNaN(threadRunNumber) ? null : threadRunNumber, threadName),
@@ -317,6 +319,15 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     appliedResetKey.current = resetKey
     lastAppliedThread.current = null
 
+    if (requestedNode && thread.number === threadRunNumber) {
+      const target = extractedNodes.find(n => n.id === requestedNode)
+      if (target && getNodeRuns(target)?.length) {
+        setNode(target as NodeInContext)
+        setNodes(extractedNodes.map(n => ({ ...n, selected: n.id === requestedNode })))
+        setEdges(extractedEdges)
+        return
+      }
+    }
     if (!wfRun) {
       const defaultNodeId = getNodeAfterEntrypoint(threadSpec)
       if (defaultNodeId) {
@@ -336,6 +347,10 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     setEdges(extractedEdges)
   }, [
     node,
+    requestedNode,
+    thread.number,
+    threadRunNumber,
+    getNodeRuns,
     layoutKey,
     extracted,
     resetKey,
@@ -495,7 +510,12 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
             onLayoutComplete={applyDefaultSelection}
           />
         </div>
-        <Sidebar showNodeRun={wfRun !== undefined} />
+        <Sidebar
+          showNodeRun={wfRun !== undefined}
+          initialPosition={
+            node?.id === requestedNode && requestedPosition !== null ? Number(requestedPosition) : undefined
+          }
+        />
       </div>
     </DiagramProvider>
   )
