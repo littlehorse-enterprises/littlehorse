@@ -1,11 +1,12 @@
-# Proposal: Separating Configuration from Client State in the Java SDK
+# Proposal: Separating SDK Configuration from Client State
 
-- [Proposal: Separating Configuration from Client State in the Java SDK](#proposal-separating-configuration-from-client-state-in-the-java-sdk)
+- [Proposal: Separating SDK Configuration from Client State](#proposal-separating-sdk-configuration-from-client-state)
   - [Background](#background)
   - [Proposal](#proposal)
+  - [Java SDK](#java-sdk)
     - [Why a second `LHConfig`?](#why-a-second-lhconfig)
     - [Using `LHClient`](#using-lhclient)
-  - [Backwards Compatibility](#backwards-compatibility)
+  - [Backwards Compatibility in the Java SDK](#backwards-compatibility-in-the-java-sdk)
     - [Migrating in 1.x](#migrating-in-1x)
     - [Possible Changes in 2.0](#possible-changes-in-20)
 
@@ -21,16 +22,24 @@ This stuck out to some members of the open source team here at LittleHorse. Why 
 
 `LHConfig` also caches gRPC channels and manages the OAuth client and token refreshes. When we pass the same config to two Workers, we end up sharing connections that our application has no way to close.
 
+The Go, Python and .NET SDKs also cache gRPC connections on `LHConfig`. In JavaScript, `config.close()` closes all the transports cached for RPC clients, while Task Workers already open and close their own transports.
+
 ## Proposal
 
 We should be able to reuse the same configuration throughout an application and decide which parts of it share connections to LittleHorse.
 
-I propose introducing a second `LHConfig` alongside a new `LHClient` in `io.littlehorse.sdk.client`. We'd keep the existing `io.littlehorse.sdk.common.config.LHConfig` intact throughout 1.x.
+I propose that each SDK should let us open multiple clients from the same immutable configuration. Each client would own its connections and any runtime state it creates, such as cached OAuth tokens. We could share a client across several Workers or close one client without interrupting Workers using another.
+
+While the design applies across SDKs, this proposal only covers Java's public API and migration path. We'll address the other SDKs individually.
+
+## Java SDK
+
+I'd start with [#2636](https://github.com/littlehorse-enterprises/littlehorse/issues/2636) in the Java SDK and test utilities. We can do this without changing protobuf or the LH Server.
+
+We'd introduce a second `LHConfig` alongside a new `LHClient` in `io.littlehorse.sdk.client` and keep the existing `io.littlehorse.sdk.common.config.LHConfig` intact throughout 1.x.
 
 - The new `LHConfig` would hold an immutable copy of the client and Worker settings, including defaults and any type adapter or interceptor registrations.
 - `LHClient` would be a thread-safe client that owns the gRPC channels, OAuth token cache and default Worker ID. We could open several independent clients with the same `LHConfig`.
-
-We can implement [#2636](https://github.com/littlehorse-enterprises/littlehorse/issues/2636) in the Java SDK and test utilities without changing protobuf or the LH Server.
 
 ### Why a second `LHConfig`?
 
@@ -62,13 +71,13 @@ try (LHClient client = LHClient.open(config);
 
 Closing a Worker leaves the client open for the other Worker, but closing the client cancels outstanding RPCs for both. Since `LHClient` implements `AutoCloseable`, we declare it first in the `try` block so Java closes it last.
 
-Unless we set `LHW_TASK_WORKER_ID`, the client generates one default Worker ID for its lifetime. Both Workers can use it because they poll for different TaskDefs, but two `greet` Workers running concurrently would need distinct IDs.
+Unless we set `LHW_TASK_WORKER_ID`, the client generates one default Worker ID for its lifetime. Both Workers can use it because they poll for different TaskDefs. To run two `greet` Workers concurrently on this client, we'd override the default ID for one of them.
 
 A framework that manages our Workers could also manage their client. For example, [`lh-quarkus`](https://github.com/littlehorse-enterprises/lh-quarkus) is a separate project that uses the LittleHorse Java SDK to [start and stop Task Workers](https://github.com/littlehorse-enterprises/lh-quarkus/blob/88282bccb55c404e7b0acd077f3e69d27843350d/extensions/littlehorse-quarkus/runtime/src/main/java/io/littlehorse/quarkus/runtime/LHRecorder.java#L126-L144) for Quarkus applications.
 
 Today the extension [gets its gRPC stub from `LHConfig`](https://github.com/littlehorse-enterprises/lh-quarkus/blob/88282bccb55c404e7b0acd077f3e69d27843350d/extensions/littlehorse-quarkus/runtime/src/main/java/io/littlehorse/quarkus/runtime/LHExternalBeans.java#L93-L99) but has no way to close the underlying channels. It could provide an injectable `LHClient` and close it after the Workers stop, including when Quarkus reloads the application during development.
 
-## Backwards Compatibility
+## Backwards Compatibility in the Java SDK
 
 ### Migrating in 1.x
 
