@@ -110,8 +110,8 @@ public class ConfigSource {
      */
     public ConfigSource loadFromPropertiesFile(File file) {
         log.info("Loading config from {}", file);
-        try {
-            props.load(new FileReader(file));
+        try (var reader = new FileReader(file)) {
+            props.load(reader);
         } catch (IOException e) {
             throw new ConfigurationFileException(e);
         }
