@@ -178,6 +178,8 @@ message InternalDeleteWfRunRequest {
 
   optional DeleteWfRunBookmark bookmark = 2;
 
+  optional google.protobuf.Timestamp retention_termination_time = 3;
+
   message DeleteWfRunBookmark {
     int32 last_thread_run_number = 1;
     int32 last_node_run_position = 2;

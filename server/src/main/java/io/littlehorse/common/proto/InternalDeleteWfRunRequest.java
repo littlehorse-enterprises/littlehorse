@@ -618,6 +618,32 @@ private static final long serialVersionUID = 0L;
     return bookmark_ == null ? io.littlehorse.common.proto.InternalDeleteWfRunRequest.DeleteWfRunBookmark.getDefaultInstance() : bookmark_;
   }
 
+  public static final int RETENTION_TERMINATION_TIME_FIELD_NUMBER = 3;
+  private com.google.protobuf.Timestamp retentionTerminationTime_;
+  /**
+   * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+   * @return Whether the retentionTerminationTime field is set.
+   */
+  @java.lang.Override
+  public boolean hasRetentionTerminationTime() {
+    return ((bitField0_ & 0x00000004) != 0);
+  }
+  /**
+   * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+   * @return The retentionTerminationTime.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getRetentionTerminationTime() {
+    return retentionTerminationTime_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : retentionTerminationTime_;
+  }
+  /**
+   * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getRetentionTerminationTimeOrBuilder() {
+    return retentionTerminationTime_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : retentionTerminationTime_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -638,6 +664,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000002) != 0)) {
       output.writeMessage(2, getBookmark());
     }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      output.writeMessage(3, getRetentionTerminationTime());
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -654,6 +683,10 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000002) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(2, getBookmark());
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(3, getRetentionTerminationTime());
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -680,6 +713,11 @@ private static final long serialVersionUID = 0L;
       if (!getBookmark()
           .equals(other.getBookmark())) return false;
     }
+    if (hasRetentionTerminationTime() != other.hasRetentionTerminationTime()) return false;
+    if (hasRetentionTerminationTime()) {
+      if (!getRetentionTerminationTime()
+          .equals(other.getRetentionTerminationTime())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -698,6 +736,10 @@ private static final long serialVersionUID = 0L;
     if (hasBookmark()) {
       hash = (37 * hash) + BOOKMARK_FIELD_NUMBER;
       hash = (53 * hash) + getBookmark().hashCode();
+    }
+    if (hasRetentionTerminationTime()) {
+      hash = (37 * hash) + RETENTION_TERMINATION_TIME_FIELD_NUMBER;
+      hash = (53 * hash) + getRetentionTerminationTime().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -835,6 +877,7 @@ private static final long serialVersionUID = 0L;
               .alwaysUseFieldBuilders) {
         internalGetIdFieldBuilder();
         internalGetBookmarkFieldBuilder();
+        internalGetRetentionTerminationTimeFieldBuilder();
       }
     }
     @java.lang.Override
@@ -850,6 +893,11 @@ private static final long serialVersionUID = 0L;
       if (bookmarkBuilder_ != null) {
         bookmarkBuilder_.dispose();
         bookmarkBuilder_ = null;
+      }
+      retentionTerminationTime_ = null;
+      if (retentionTerminationTimeBuilder_ != null) {
+        retentionTerminationTimeBuilder_.dispose();
+        retentionTerminationTimeBuilder_ = null;
       }
       return this;
     }
@@ -897,6 +945,12 @@ private static final long serialVersionUID = 0L;
             : bookmarkBuilder_.build();
         to_bitField0_ |= 0x00000002;
       }
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        result.retentionTerminationTime_ = retentionTerminationTimeBuilder_ == null
+            ? retentionTerminationTime_
+            : retentionTerminationTimeBuilder_.build();
+        to_bitField0_ |= 0x00000004;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -917,6 +971,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.hasBookmark()) {
         mergeBookmark(other.getBookmark());
+      }
+      if (other.hasRetentionTerminationTime()) {
+        mergeRetentionTerminationTime(other.getRetentionTerminationTime());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -958,6 +1015,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 18
+            case 26: {
+              input.readMessage(
+                  internalGetRetentionTerminationTimeFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000004;
+              break;
+            } // case 26
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1251,6 +1315,127 @@ private static final long serialVersionUID = 0L;
         bookmark_ = null;
       }
       return bookmarkBuilder_;
+    }
+
+    private com.google.protobuf.Timestamp retentionTerminationTime_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> retentionTerminationTimeBuilder_;
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     * @return Whether the retentionTerminationTime field is set.
+     */
+    public boolean hasRetentionTerminationTime() {
+      return ((bitField0_ & 0x00000004) != 0);
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     * @return The retentionTerminationTime.
+     */
+    public com.google.protobuf.Timestamp getRetentionTerminationTime() {
+      if (retentionTerminationTimeBuilder_ == null) {
+        return retentionTerminationTime_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : retentionTerminationTime_;
+      } else {
+        return retentionTerminationTimeBuilder_.getMessage();
+      }
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    public Builder setRetentionTerminationTime(com.google.protobuf.Timestamp value) {
+      if (retentionTerminationTimeBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        retentionTerminationTime_ = value;
+      } else {
+        retentionTerminationTimeBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    public Builder setRetentionTerminationTime(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (retentionTerminationTimeBuilder_ == null) {
+        retentionTerminationTime_ = builderForValue.build();
+      } else {
+        retentionTerminationTimeBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    public Builder mergeRetentionTerminationTime(com.google.protobuf.Timestamp value) {
+      if (retentionTerminationTimeBuilder_ == null) {
+        if (((bitField0_ & 0x00000004) != 0) &&
+          retentionTerminationTime_ != null &&
+          retentionTerminationTime_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getRetentionTerminationTimeBuilder().mergeFrom(value);
+        } else {
+          retentionTerminationTime_ = value;
+        }
+      } else {
+        retentionTerminationTimeBuilder_.mergeFrom(value);
+      }
+      if (retentionTerminationTime_ != null) {
+        bitField0_ |= 0x00000004;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    public Builder clearRetentionTerminationTime() {
+      bitField0_ = (bitField0_ & ~0x00000004);
+      retentionTerminationTime_ = null;
+      if (retentionTerminationTimeBuilder_ != null) {
+        retentionTerminationTimeBuilder_.dispose();
+        retentionTerminationTimeBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getRetentionTerminationTimeBuilder() {
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return internalGetRetentionTerminationTimeFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getRetentionTerminationTimeOrBuilder() {
+      if (retentionTerminationTimeBuilder_ != null) {
+        return retentionTerminationTimeBuilder_.getMessageOrBuilder();
+      } else {
+        return retentionTerminationTime_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : retentionTerminationTime_;
+      }
+    }
+    /**
+     * <code>optional .google.protobuf.Timestamp retention_termination_time = 3;</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetRetentionTerminationTimeFieldBuilder() {
+      if (retentionTerminationTimeBuilder_ == null) {
+        retentionTerminationTimeBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getRetentionTerminationTime(),
+                getParentForChildren(),
+                isClean());
+        retentionTerminationTime_ = null;
+      }
+      return retentionTerminationTimeBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:littlehorse.InternalDeleteWfRunRequest)

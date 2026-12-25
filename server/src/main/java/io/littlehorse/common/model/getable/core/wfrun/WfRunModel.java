@@ -1017,6 +1017,7 @@ public class WfRunModel extends CoreGetable<WfRun> implements CoreOutputTopicGet
                 timer.maturationTime = terminationTime;
                 InternalDeleteWfRunRequestModel deleteWfRun = new InternalDeleteWfRunRequestModel();
                 deleteWfRun.setWfRunId(id);
+                deleteWfRun.setRetentionTerminationTime(endTime);
 
                 CommandModel deleteWfRunCmd = new CommandModel();
                 deleteWfRunCmd.setSubCommand(deleteWfRun);
@@ -1030,7 +1031,7 @@ public class WfRunModel extends CoreGetable<WfRun> implements CoreOutputTopicGet
         }
     }
 
-    private boolean isTerminated() {
+    public boolean isTerminated() {
         switch (status) {
             case COMPLETED:
             case ERROR:
