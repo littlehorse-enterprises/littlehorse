@@ -1,5 +1,5 @@
 import type { WorkflowDefinition } from '@/types'
-import { formatDuration } from '@/app/utils/dateTime'
+import { formatDurationMs } from '@/app/utils/dateTime'
 import { cn } from '@/lib/utils'
 import { LHStatus, ThreadType } from 'littlehorse-client/proto'
 import {
@@ -127,7 +127,7 @@ const Time = ({ time, model }: { time: number; model: TimelineModel }) => (
   <>
     <span className="tabular-nums">{clock(time, model.timeline.start)}</span>
     {model.timeline.start !== null && (
-      <span className="ml-1 tabular-nums text-muted-foreground">+{formatDuration(time - model.timeline.start)}</span>
+      <span className="ml-1 tabular-nums text-muted-foreground">+{formatDurationMs(time - model.timeline.start)}</span>
     )}
   </>
 )
@@ -152,7 +152,7 @@ const Title = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => 
 
 const SpanValue = ({ duration, live, model }: { duration: number | null; live: boolean; model: TimelineModel }) => (
   <>
-    <span className="font-medium tabular-nums">{formatDuration(duration)}</span>
+    <span className="font-medium tabular-nums">{formatDurationMs(duration)}</span>
     {live && <span className="ml-1 text-blue-600">so far</span>}
     {duration !== null && (
       <span className="ml-1 text-muted-foreground">· {Math.round((duration / model.timeline.span) * 100)}% of run</span>
@@ -336,7 +336,7 @@ export const GroupTooltip = ({
   const threadDuration = (entry?: { thread: number; duration: number }) =>
     entry && (
       <span className="tabular-nums">
-        {formatDuration(entry.duration)} <span className="text-muted-foreground">#{entry.thread}</span>
+        {formatDurationMs(entry.duration)} <span className="text-muted-foreground">#{entry.thread}</span>
       </span>
     )
   const span = group.start !== null && group.end !== null ? group.end - group.start : null

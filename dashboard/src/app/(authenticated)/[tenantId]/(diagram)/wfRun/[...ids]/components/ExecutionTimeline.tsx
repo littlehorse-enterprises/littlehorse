@@ -2,9 +2,9 @@
 
 import type { ThreadType } from '@/app/(authenticated)/[tenantId]/(diagram)/context'
 import type { WfRunResponse } from '@/app/actions/getWfRun'
-import { useLiveTime } from '@/app/hooks/useLiveTime'
+import { useNow } from '@/app/hooks/useNow'
 import type { WorkflowDefinition } from '@/types'
-import { formatDuration, utcToLocalDateTime } from '@/app/utils/dateTime'
+import { formatDurationMs, utcToLocalDateTime } from '@/app/utils/dateTime'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -58,7 +58,7 @@ const resolveSelection = (model: TimelineModel, params: URLSearchParams): Timeli
 }
 
 export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagram }: Props) => {
-  const now = useLiveTime(isActiveStatus(wfRun.status))
+  const now = useNow(isActiveStatus(wfRun.status))
   const model = useMemo(() => buildTimelineModel(wfRun, now), [wfRun, now])
   const live = model.timeline.live
   const searchParams = useSearchParams()
@@ -354,7 +354,7 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
                               )}
                               style={{ left: `${(tick / model.timeline.span) * 100}%` }}
                             >
-                              {tick === 0 ? '0' : formatDuration(tick)}
+                              {tick === 0 ? '0' : formatDurationMs(tick)}
                             </span>
                           )
                           return index === 0 && model.timeline.start !== null ? (

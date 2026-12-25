@@ -72,8 +72,23 @@ export const utcToLocalDateTime = (utcISODateTime: DateLike): string => {
   return date.toLocaleString(undefined, { hour12: false, timeZoneName: 'short' })
 }
 
-// Whole units are floored from 10s up so a live counter never runs ahead of the clock.
-export const formatDuration = (ms: number | null | undefined): string => {
+export const localDateTimeToUTCIsoString = (localDateTime: string): string => new Date(localDateTime).toISOString()
+
+export type StartTimeWindow = { latestStart: string; earliestStart: string } | undefined
+
+export function computeStartTimeWindow(windowMinutes: number): StartTimeWindow {
+  if (windowMinutes === -1) return undefined
+  const now = new Date()
+  const latestStart = now.toISOString()
+  const earliestStart = new Date(now.getTime() - windowMinutes * 6e4).toISOString()
+  return { latestStart, earliestStart }
+}
+
+/**
+ * Formats a millisecond duration for display, e.g. 999 -> "999ms", 90_000 -> "1m 30s".
+ * Whole units are floored from 10s up so a live counter never runs ahead of the clock.
+ */
+export const formatDurationMs = (ms: number | null | undefined): string => {
   if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—'
   if (ms === 0) return '0ms'
   if (ms < 1) return '<1ms'
@@ -88,31 +103,4 @@ export const formatDuration = (ms: number | null | undefined): string => {
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return pair(hours, 'h', minutes % 60, 'm')
   return pair(Math.floor(hours / 24), 'd', hours % 24, 'h')
-}
-
-export const localDateTimeToUTCIsoString = (localDateTime: string): string => new Date(localDateTime).toISOString()
-
-export type StartTimeWindow = { latestStart: string; earliestStart: string } | undefined
-
-export function computeStartTimeWindow(windowMinutes: number): StartTimeWindow {
-  if (windowMinutes === -1) return undefined
-  const now = new Date()
-  const latestStart = now.toISOString()
-  const earliestStart = new Date(now.getTime() - windowMinutes * 6e4).toISOString()
-  return { latestStart, earliestStart }
-}
-
-/** Formats a millisecond duration for display, e.g. 999 -> "999ms", 90_000 -> "1m 30s". */
-export const formatDurationMs = (ms: number): string => {
-  if (ms < 1000) return `${ms}ms`
-  const totalSeconds = Math.round(ms / 1000)
-  if (totalSeconds < 60) return `${(ms / 1000).toFixed(1)}s`
-  const totalMinutes = Math.round(totalSeconds / 60)
-  if (totalMinutes < 60) {
-    const seconds = totalSeconds % 60
-    return seconds > 0 ? `${Math.floor(totalSeconds / 60)}m ${seconds}s` : `${totalMinutes}m`
-  }
-  const hours = Math.floor(totalMinutes / 60)
-  const minutes = totalMinutes % 60
-  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
 }

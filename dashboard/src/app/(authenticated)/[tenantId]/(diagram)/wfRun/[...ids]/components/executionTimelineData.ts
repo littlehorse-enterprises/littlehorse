@@ -1,5 +1,5 @@
 import type { ThreadRunWithNodeRuns, WfRunResponse } from '@/app/actions/getWfRun'
-import { formatDuration } from '@/app/utils/dateTime'
+import { formatDurationMs } from '@/app/utils/dateTime'
 import { LHStatus, NodeRun, Timestamp } from 'littlehorse-client/proto'
 
 export type NodeRunType = NonNullable<NodeRun['nodeType']['oneofKind']> | 'unknown'
@@ -217,7 +217,7 @@ export const liveNote = (node: TimelineNode, now: number | null, userTaskDefName
     case 'sleep': {
       const wakes = timelineTimestamp(nodeType.sleep.maturationTime)
       if (wakes === null || now === null) return null
-      return wakes > now ? `wakes in ${formatDuration(wakes - now)}` : 'waking'
+      return wakes > now ? `wakes in ${formatDurationMs(wakes - now)}` : 'waking'
     }
     case 'externalEvent':
       return `awaiting ${nodeType.externalEvent.externalEventDefId?.name ?? 'event'}`

@@ -72,6 +72,13 @@ export const getStatus = (status: string | null): LHStatus | undefined => {
 }
 
 /**
+ * Whether a WfRun has finished. A rescued WfRun keeps the endTime of its earlier failure,
+ * so endTime only means something while this is true.
+ */
+export const hasEnded = (status: LHStatus) =>
+  status === LHStatus.COMPLETED || status === LHStatus.ERROR || status === LHStatus.EXCEPTION
+
+/**
  * Parses user-provided WfRun ID input into a WfRunId.
  * Accepts plain ids, slash-separated paths, underscore-flattened ids, and dashboard URLs.
  */

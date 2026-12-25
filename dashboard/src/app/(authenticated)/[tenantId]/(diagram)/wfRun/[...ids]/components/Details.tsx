@@ -1,10 +1,10 @@
 'use client'
-import { LiveDuration } from '@/app/(authenticated)/[tenantId]/components/LiveDuration'
 import LinkWithTenant from '@/app/(authenticated)/[tenantId]/components/LinkWithTenant'
 import { ThreadType } from '@/app/(authenticated)/[tenantId]/(diagram)/context'
 import { useSelectedThreadError } from '@/app/(authenticated)/[tenantId]/(diagram)/hooks/useSelectedThreadError'
+import { WfRunDuration } from '@/app/(authenticated)/[tenantId]/(diagram)/wfSpec/[...props]/components/WfRunDuration'
 import { routes } from '@/app/routes'
-import { flattenWfRunId, formatDate, toDate, wfRunIdToPath } from '@/app/utils'
+import { flattenWfRunId, formatDate, hasEnded, toDate, wfRunIdToPath } from '@/app/utils'
 import { LHStatus, WfRun } from 'littlehorse-client/proto'
 import { Expand } from 'lucide-react'
 import { FC, useState } from 'react'
@@ -57,13 +57,15 @@ export const Details: FC<DetailsProps> = ({ selectedThread, ...wfRun }) => {
         <div className="flex items-center">
           Started: <span className={` ml-2`}>{`${formatDate(toDate(startTime))}`}</span>
         </div>
-        {wfRun.endTime && status !== LHStatus.RUNNING && (
-          <div>
+        {wfRun.endTime && hasEnded(status) && (
+          <div className="flex items-center">
             Ended: <span className="ml-2">{formatDate(toDate(wfRun.endTime))}</span>
           </div>
         )}
         <div className="flex items-center gap-2">
-          Duration: <LiveDuration startTime={startTime} endTime={wfRun.endTime} status={status} />
+          Duration:
+          {status === LHStatus.RUNNING && <span className="h-1.5 w-1.5 rounded-full bg-blue-500" aria-hidden />}
+          <WfRunDuration startTime={startTime} endTime={wfRun.endTime} status={status} />
         </div>
       </div>
       {threadError && (

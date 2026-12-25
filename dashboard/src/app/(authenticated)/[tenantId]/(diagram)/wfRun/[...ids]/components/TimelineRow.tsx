@@ -1,5 +1,5 @@
 import type { WorkflowDefinition } from '@/types'
-import { formatDuration } from '@/app/utils/dateTime'
+import { formatDurationMs } from '@/app/utils/dateTime'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { LHStatus } from 'littlehorse-client/proto'
@@ -88,7 +88,7 @@ const Duration = ({ value, live, selected }: { value: number | null; live: boole
       live ? 'font-medium text-blue-600' : selected ? 'text-foreground' : 'text-muted-foreground'
     )}
   >
-    {formatDuration(value)}
+    {formatDurationMs(value)}
   </span>
 )
 
@@ -141,19 +141,19 @@ const threadNote = (thread: TimelineThread, now: number | null) => {
 export const rowAriaLabel = (row: Row, model: TimelineModel, spec: WorkflowDefinition, now: number | null) => {
   const offset = (start: number | null) =>
     start !== null && model.timeline.start !== null
-      ? `, started at +${formatDuration(start - model.timeline.start)}`
+      ? `, started at +${formatDurationMs(start - model.timeline.start)}`
       : ''
   if (row.kind === 'more') return `Show ${row.reveal} more, ${row.hidden} hidden`
   if (row.kind === 'thread') {
     const { thread, duration, live } = row.thread
     const note = threadNote(row.thread, now)
-    return `Thread ${thread.threadSpecName} #${thread.number}, ${threadRole(model, row.thread).toLowerCase()}, ${statusLabel(thread.status)}, ${formatDuration(duration)}${live ? ' so far' : ''}${note ? ', ' + note : ''}`
+    return `Thread ${thread.threadSpecName} #${thread.number}, ${threadRole(model, row.thread).toLowerCase()}, ${statusLabel(thread.status)}, ${formatDurationMs(duration)}${live ? ' so far' : ''}${note ? ', ' + note : ''}`
   }
   const { node, group, childThreads } = row
   const { nodeRun, thread } = node
   const timing =
     node.kind === 'bar'
-      ? `${formatDuration(node.duration)}${node.live ? ' so far' : ''}`
+      ? `${formatDurationMs(node.duration)}${node.live ? ' so far' : ''}`
       : node.kind === 'instant'
         ? 'instant'
         : node.kind === 'open'

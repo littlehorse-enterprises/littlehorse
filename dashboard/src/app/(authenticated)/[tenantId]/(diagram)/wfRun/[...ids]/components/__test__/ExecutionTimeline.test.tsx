@@ -1,11 +1,11 @@
 import type { WfRunResponse } from '@/app/actions/getWfRun'
-import { useLiveTime } from '@/app/hooks/useLiveTime'
+import { useNow } from '@/app/hooks/useNow'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { LHStatus, NodeRun, TaskNode, ThreadRun, Timestamp, WfRun, WfSpec } from 'littlehorse-client/proto'
 import { ExecutionTimeline } from '../ExecutionTimeline'
 
 jest.mock('../../../../components/Sidebar', () => ({ Sidebar: () => <div>Step details</div> }))
-jest.mock('@/app/hooks/useLiveTime', () => ({ useLiveTime: jest.fn() }))
+jest.mock('@/app/hooks/useNow', () => ({ useNow: jest.fn() }))
 let params = new URLSearchParams()
 jest.mock('next/navigation', () => ({ useSearchParams: () => params }))
 
@@ -15,7 +15,7 @@ global.ResizeObserver = class {
   unobserve() {}
 }
 
-const clock = jest.mocked(useLiveTime)
+const clock = jest.mocked(useNow)
 const replaceState = jest.spyOn(window.history, 'replaceState')
 const spec = WfSpec.create({ entrypointThreadName: 'main' })
 const time = (milliseconds: number) => Timestamp.fromDate(new Date(milliseconds))
