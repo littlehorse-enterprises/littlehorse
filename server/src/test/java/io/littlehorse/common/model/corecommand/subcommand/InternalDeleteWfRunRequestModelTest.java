@@ -67,6 +67,33 @@ class InternalDeleteWfRunRequestModelTest extends AbstractCommandProcessorTest {
         assertThat((WfRunModel) readGetable(wfRunId)).isNull();
     }
 
+    @Test
+    void resumedCleanupKeepsWfRunRescuedBetweenBatches() {
+        when(config.getMaxDeletesPerCommand()).thenReturn(1);
+        ForwardedCommand timer = failWfRunWithRetention();
+        executeForwardedCommand(timer);
+        ForwardedCommand resumed = forwardedDelete();
+        rescue();
+        when(config.getMaxDeletesPerCommand()).thenReturn(100);
+
+        executeForwardedCommand(resumed);
+
+        assertThat(readGetable(wfRunId).getStatus()).isEqualTo(LHStatus.RUNNING);
+    }
+
+    @Test
+    void resumedCleanupDeletesTerminatedWfRun() {
+        when(config.getMaxDeletesPerCommand()).thenReturn(1);
+        ForwardedCommand next = failWfRunWithRetention();
+
+        for (int batch = 0; batch < 10 && readGetable(wfRunId) != null; batch++) {
+            executeForwardedCommand(next);
+            if (readGetable(wfRunId) != null) next = forwardedDelete();
+        }
+
+        assertThat((WfRunModel) readGetable(wfRunId)).isNull();
+    }
+
     private ForwardedCommand failWfRunWithRetention() {
         PutWfSpecRequest definition = Workflow.newWorkflow(
                         "retention", thread -> thread.execute("greet"), new LHConfig())
@@ -106,6 +133,10 @@ class InternalDeleteWfRunRequestModelTest extends AbstractCommandProcessorTest {
                 .build();
         execute(runId, command -> command.setReportTaskRun(report), Empty.class);
         assertThat(readGetable(wfRunId).getStatus()).isEqualTo(LHStatus.ERROR);
+        return forwardedDelete();
+    }
+
+    private ForwardedCommand forwardedDelete() {
         return forwardedCommands().stream()
                 .filter(forwarded -> forwarded.command().hasDeleteWfRun())
                 .findFirst()

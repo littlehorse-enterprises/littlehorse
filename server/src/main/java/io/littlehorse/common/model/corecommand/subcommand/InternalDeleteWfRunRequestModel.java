@@ -91,6 +91,7 @@ public class InternalDeleteWfRunRequestModel extends CoreSubCommand<InternalDele
             InternalDeleteWfRunRequestModel resumeCommand = new InternalDeleteWfRunRequestModel();
             resumeCommand.setWfRunId(wfRunId);
             resumeCommand.setBookmark(resultToResumeFrom);
+            resumeCommand.setRetentionTerminationTime(retentionTerminationTime);
             LHTimer boomerangCommand = new LHTimer(new CommandModel(resumeCommand));
             boomerangCommand.setMaturationTime(new Date()); // No need to delay: just boomerang immediately
             boomerangCommand.setRepartition(true);
