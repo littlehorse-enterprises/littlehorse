@@ -507,6 +507,18 @@ public class LHLibUtilTest {
         }
     }
 
+    @Test
+    void reportsMissingPojoFieldWithItsDeclaringClass() {
+        var value = VariableValue.newBuilder()
+                .setStruct(Struct.getDefaultInstance())
+                .build();
+
+        assertThatThrownBy(() -> LHLibUtil.varValToObj(value, InlineAddress.class))
+                .isInstanceOf(LHSerdeException.class)
+                .hasMessageContaining("no such field [street]")
+                .hasMessageContaining(InlineAddress.class.getName());
+    }
+
     @LHStructDef("inline-address-holder")
     public static class InlineAddressHolder {
         private InlineAddress address;

@@ -12,7 +12,7 @@ import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructDefType;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructProperty;
 import io.littlehorse.sdk.wfsdk.internal.structdefutil.LHStructSchema;
 import java.beans.IntrospectionException;
-import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.util.HashMap;
@@ -29,80 +29,80 @@ final class LHStructReader {
             LHTypeAdapterRegistry typeAdapterRegistry,
             Map<String, String> placeholderValues)
             throws LHSerdeException {
-        LHClassType lhClassType = struct.hasStructDefId()
-                ? LHClassType.resolve(
-                        clazz, typeAdapterRegistry, placeholderValues, LHClassType.ResolutionContext.VALUE)
-                : LHClassType.resolve(
-                        clazz, typeAdapterRegistry, placeholderValues, LHClassType.ResolutionContext.STRUCT_MEMBER);
-
-        if (!(lhClassType instanceof LHStructDefType) && !(lhClassType instanceof LHInlineStructDefType)) {
-            throw new LHSerdeException("Failed deserializing Struct into class of type: " + lhClassType);
-        }
-
-        LHStructSchema.validateSelections(struct.getStruct(), LHStructSchema.definition(lhClassType));
+        LHClassType type = resolveStructType(struct, clazz, typeAdapterRegistry, placeholderValues);
+        LHStructSchema.validateSelections(struct.getStruct(), LHStructSchema.definition(type));
         try {
-            if (clazz.isRecord()) {
-                return deserializeStructToRecord(struct, clazz, lhClassType, typeAdapterRegistry, placeholderValues);
-            }
-
-            Object structObject = lhClassType.createInstance();
-            List<LHStructProperty> structProperties = lhClassType instanceof LHStructDefType
-                    ? ((LHStructDefType) lhClassType).getStructProperties()
-                    : ((LHInlineStructDefType) lhClassType).getStructProperties();
-
-            for (LHStructProperty property : structProperties) {
-                String fieldName = property.getFieldName();
-                if (property.isOneofHelper() || property.getOneofGroup() != null) {
-                    VariableValue value = oneofPropertyValue(struct, property, typeAdapterRegistry);
-                    // Omitted alternatives stay null; oneof alternatives cannot have defaults.
-                    if (value != null) property.setValueTo(structObject, value, typeAdapterRegistry, placeholderValues);
-                    continue;
-                }
-                if (!struct.getStruct().containsFields(fieldName)) {
-                    throw new LHSerdeException(
-                            null,
-                            String.format(
-                                    "Failed deserializing VariableValue into Struct because no such field [%s] exists on class [%s]",
-                                    fieldName, clazz.getName()));
-                }
-
-                VariableValue fieldValue =
-                        struct.getStruct().getFieldsMap().get(fieldName).getValue();
-
-                property.setValueTo(structObject, fieldValue, typeAdapterRegistry, placeholderValues);
-            }
-
-            return structObject;
-        } catch (InstantiationException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | InvocationTargetException
-                | NoSuchMethodException
+            return clazz.isRecord()
+                    ? deserializeRecord(struct, type, typeAdapterRegistry, placeholderValues)
+                    : deserializePojo(struct, type, typeAdapterRegistry, placeholderValues);
+        } catch (ReflectiveOperationException
                 | IntrospectionException
+                | IllegalArgumentException
                 | SecurityException e) {
             throw new LHSerdeException(e, "Failed deserializing Struct into Object");
         }
     }
 
-    private static Object deserializeStructToRecord(
+    private static LHClassType resolveStructType(
             Struct struct,
             Class<?> clazz,
+            LHTypeAdapterRegistry typeAdapterRegistry,
+            Map<String, String> placeholderValues) {
+        LHClassType.ResolutionContext context = struct.hasStructDefId()
+                ? LHClassType.ResolutionContext.VALUE
+                : LHClassType.ResolutionContext.STRUCT_MEMBER;
+        LHClassType type = LHClassType.resolve(clazz, typeAdapterRegistry, placeholderValues, context);
+        if (!(type instanceof LHStructDefType) && !(type instanceof LHInlineStructDefType)) {
+            throw new LHSerdeException("Failed deserializing Struct into class of type: " + type);
+        }
+        return type;
+    }
+
+    private static Object deserializePojo(
+            Struct struct,
             LHClassType lhClassType,
             LHTypeAdapterRegistry typeAdapterRegistry,
             Map<String, String> placeholderValues)
-            throws LHSerdeException, IntrospectionException, NoSuchMethodException, InvocationTargetException,
-                    InstantiationException, IllegalAccessException {
+            throws ReflectiveOperationException, IntrospectionException {
+        Object structObject = lhClassType.createInstance();
         List<LHStructProperty> structProperties = lhClassType instanceof LHStructDefType
                 ? ((LHStructDefType) lhClassType).getStructProperties()
-                : ((LHInlineStructDefType) lhClassType)
-                        .getRecordReadProperties(
-                                struct.getStruct().getFieldsMap().keySet());
-        Map<String, LHStructProperty> byPropertyName = new HashMap<>();
+                : ((LHInlineStructDefType) lhClassType).getStructProperties();
 
         for (LHStructProperty property : structProperties) {
-            byPropertyName.put(property.getPropertyName(), property);
+            String fieldName = property.getFieldName();
+            if (isOneof(property)) {
+                VariableValue value = oneofPropertyValue(struct, property, typeAdapterRegistry);
+                // Omitted alternatives stay null; oneof alternatives cannot have defaults.
+                if (value != null) property.setValueTo(structObject, value, typeAdapterRegistry, placeholderValues);
+                continue;
+            }
+            if (!struct.getStruct().containsFields(fieldName)) {
+                throw new LHSerdeException(
+                        null,
+                        String.format(
+                                "Failed deserializing VariableValue into Struct because no such field [%s] exists on class [%s]",
+                                fieldName, lhClassType.getClassType().getName()));
+            }
+
+            VariableValue fieldValue =
+                    struct.getStruct().getFieldsMap().get(fieldName).getValue();
+
+            property.setValueTo(structObject, fieldValue, typeAdapterRegistry, placeholderValues);
         }
 
+        return structObject;
+    }
+
+    private static Object deserializeRecord(
+            Struct struct,
+            LHClassType lhClassType,
+            LHTypeAdapterRegistry typeAdapterRegistry,
+            Map<String, String> placeholderValues)
+            throws ReflectiveOperationException, IntrospectionException {
+        Class<?> clazz = lhClassType.getClassType();
+        Set<String> availableFields = struct.getStruct().getFieldsMap().keySet();
+        Map<String, LHStructProperty> byPropertyName = resolveRecordProperties(lhClassType, availableFields);
         RecordComponent[] recordComponents = clazz.getRecordComponents();
         Class<?>[] canonicalArgTypes = new Class<?>[recordComponents.length];
         Object[] canonicalArgValues = new Object[recordComponents.length];
@@ -118,14 +118,13 @@ final class LHStructReader {
             }
 
             String fieldName = property.getFieldName();
-            if (property.isOneofHelper() || property.getOneofGroup() != null) {
+            if (isOneof(property)) {
                 VariableValue value = oneofPropertyValue(struct, property, typeAdapterRegistry);
                 canonicalArgValues[i] =
                         value == null ? null : property.deserializeValue(value, typeAdapterRegistry, placeholderValues);
                 continue;
             }
             if (!struct.getStruct().containsFields(fieldName)) {
-                Set<String> availableFields = struct.getStruct().getFieldsMap().keySet();
                 throw new LHSerdeException(
                         null,
                         String.format(
@@ -139,14 +138,37 @@ final class LHStructReader {
             canonicalArgValues[i] = property.deserializeValue(fieldValue, typeAdapterRegistry, placeholderValues);
         }
 
-        java.lang.reflect.Constructor<?> cons = clazz.getDeclaredConstructor(canonicalArgTypes);
-        // Preserve the package access the original reader had in LHLibUtil.
-        if (!cons.canAccess(null)
-                && clazz.getPackage() == LHLibUtil.class.getPackage()
-                && !Modifier.isPrivate(cons.getModifiers())) {
-            cons.trySetAccessible();
+        return invokeRecordConstructor(clazz, canonicalArgTypes, canonicalArgValues);
+    }
+
+    private static Map<String, LHStructProperty> resolveRecordProperties(
+            LHClassType lhClassType, Set<String> wireFields) throws IntrospectionException {
+        List<LHStructProperty> structProperties = lhClassType instanceof LHStructDefType
+                ? ((LHStructDefType) lhClassType).getStructProperties()
+                : ((LHInlineStructDefType) lhClassType).getRecordReadProperties(wireFields);
+        Map<String, LHStructProperty> byPropertyName = new HashMap<>();
+
+        for (LHStructProperty property : structProperties) {
+            byPropertyName.put(property.getPropertyName(), property);
         }
-        return cons.newInstance(canonicalArgValues);
+        return byPropertyName;
+    }
+
+    private static Object invokeRecordConstructor(
+            Class<?> clazz, Class<?>[] canonicalArgTypes, Object[] canonicalArgValues)
+            throws ReflectiveOperationException {
+        Constructor<?> constructor = clazz.getDeclaredConstructor(canonicalArgTypes);
+        // Preserve the package access the original reader had in LHLibUtil.
+        if (!constructor.canAccess(null)
+                && clazz.getPackage() == LHLibUtil.class.getPackage()
+                && !Modifier.isPrivate(constructor.getModifiers())) {
+            constructor.trySetAccessible();
+        }
+        return constructor.newInstance(canonicalArgValues);
+    }
+
+    private static boolean isOneof(LHStructProperty property) {
+        return property.isOneofHelper() || property.getOneofGroup() != null;
     }
 
     private static VariableValue oneofPropertyValue(
