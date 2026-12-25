@@ -33,8 +33,17 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/** Internal conversion between Java objects and LittleHorse values. */
+/**
+ * Converts Java objects and LittleHorse values for Workers, checkpoints and the conversion
+ * methods on {@link LHLibUtil}. The mapper still uses {@code LHLibUtil} for adapter lookup,
+ * JSON and timestamp conversion, and Struct serialization.
+ *
+ * <p>This class is public so other SDK packages can use it. It is internal to the SDK and
+ * may change without notice. Applications should use {@link LHLibUtil} instead.
+ */
 public final class LHValueMapper {
+    private static final LHValueMapper RAW_MAP_MAPPER = new LHValueMapper(LHTypeAdapterRegistry.empty(), Map.of());
+
     private final LHTypeAdapterRegistry typeAdapterRegistry;
     private final Map<String, String> placeholderValues;
 
@@ -201,7 +210,7 @@ public final class LHValueMapper {
             case VALUE_NOT_SET:
                 return null;
             default:
-                return LHLibUtil.varValToObj(val, Object.class, LHTypeAdapterRegistry.empty());
+                return RAW_MAP_MAPPER.deserialize(val, Object.class);
         }
     }
 

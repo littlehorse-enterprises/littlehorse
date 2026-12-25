@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import io.littlehorse.sdk.common.adapter.LHIntegerAdapter;
+import io.littlehorse.sdk.common.adapter.LHJsonObjAdapter;
 import io.littlehorse.sdk.common.adapter.LHStringAdapter;
 import io.littlehorse.sdk.common.adapter.LHTypeAdapterRegistry;
 import io.littlehorse.sdk.common.exception.LHSerdeException;
@@ -899,6 +900,26 @@ public class LHLibUtilTest {
                 (Map<Object, Object>) LHLibUtil.varValToObj(nativeMap, Map.class, LHTypeAdapterRegistry.empty());
 
         Assertions.assertThat(out).containsEntry("x", 10L).containsEntry("y", 20L);
+    }
+
+    @Test
+    void onlyAppliesObjectAdapterWhenMapValueTypeIsExplicit() {
+        String json = "{\"name\":\"Ada\"}";
+        LHJsonObjAdapter<?> adapter = mock(LHJsonObjAdapter.class);
+        when(adapter.getVariableType()).thenReturn(VariableType.JSON_OBJ);
+        doReturn("adapted").when(adapter).fromJsonObj(json);
+        var registry = LHTypeAdapterRegistry.from(Map.of(Object.class, adapter));
+        var nativeMap = VariableValue.newBuilder()
+                .setMap(io.littlehorse.sdk.common.proto.Map.newBuilder()
+                        .addEntries(io.littlehorse.sdk.common.proto.Map.Entry.newBuilder()
+                                .setKey(VariableValue.newBuilder().setStr("customer"))
+                                .setValue(VariableValue.newBuilder().setJsonObj(json))))
+                .build();
+
+        assertThat(LHLibUtil.varValToObj(nativeMap, Map.class, registry))
+                .isEqualTo(Map.of("customer", Map.of("name", "Ada")));
+        assertThat(LHLibUtil.varValToNativeMap(nativeMap, String.class, Object.class, registry, Map.of()))
+                .containsEntry("customer", "adapted");
     }
 
     @Test
