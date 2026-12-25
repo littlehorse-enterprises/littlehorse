@@ -56,7 +56,7 @@ public final class LHValueMapper {
         Optional<LHTypeAdapter<?>> maybeAdapter = LHLibUtil.getTypeAdapterForClass(targetClazz, typeAdapterRegistry);
 
         if (maybeAdapter.isPresent()) {
-            return varValToObjViaAdapter(val, maybeAdapter.get());
+            return deserializeWithAdapter(val, maybeAdapter.get());
         }
 
         if (InlineStruct.class.equals(targetClazz)) {
@@ -98,7 +98,7 @@ public final class LHValueMapper {
             case ARRAY:
                 return deserializeNativeArray(val, targetClazz);
             case MAP:
-                return deserializeNativeMapToObject(val, targetClazz);
+                return deserializeUntypedMap(val, targetClazz);
             case UTC_TIMESTAMP:
                 return deserializeTimestamp(val.getUtcTimestamp(), targetClazz);
             case VALUE_NOT_SET:
@@ -155,8 +155,7 @@ public final class LHValueMapper {
         return outputArray;
     }
 
-    private static Object deserializeNativeMapToObject(VariableValue val, Class<?> targetClazz)
-            throws LHSerdeException {
+    private static Object deserializeUntypedMap(VariableValue val, Class<?> targetClazz) throws LHSerdeException {
         if (!Map.class.isAssignableFrom(targetClazz)) {
             throw new LHSerdeException(
                     "Failed deserializing native LittleHorse MAP: target class is not a java.util.Map type.");
@@ -166,8 +165,8 @@ public final class LHValueMapper {
         Map<Object, Object> result = new HashMap<>();
 
         for (io.littlehorse.sdk.common.proto.Map.Entry entry : protoMap.getEntriesList()) {
-            Object key = varValToRawObj(entry.getKey());
-            Object value = varValToRawObj(entry.getValue());
+            Object key = deserializeRawValue(entry.getKey());
+            Object value = deserializeRawValue(entry.getValue());
             result.put(key, value);
         }
 
@@ -196,7 +195,7 @@ public final class LHValueMapper {
         }
     }
 
-    private static Object varValToRawObj(VariableValue val) throws LHSerdeException {
+    private static Object deserializeRawValue(VariableValue val) throws LHSerdeException {
         switch (val.getValueCase()) {
             case INT:
                 return val.getInt();
@@ -218,7 +217,7 @@ public final class LHValueMapper {
     }
 
     @SuppressWarnings("unchecked")
-    private static Object varValToObjViaAdapter(VariableValue val, LHTypeAdapter<?> adapter) throws LHSerdeException {
+    private static Object deserializeWithAdapter(VariableValue val, LHTypeAdapter<?> adapter) throws LHSerdeException {
         switch (adapter.getVariableType()) {
             case STR:
                 if (!(adapter instanceof LHStringAdapter)) {
@@ -324,14 +323,14 @@ public final class LHValueMapper {
         }
 
         if (maybeAdapter.isPresent()) {
-            return objToVarValViaAdapter(o, maybeAdapter.get());
+            return serializeWithAdapter(o, maybeAdapter.get());
         }
 
-        return objToVarValWithoutTypeAdapter(o);
+        return serializeWithoutAdapter(o);
     }
 
     @SuppressWarnings("unchecked")
-    private static VariableValue objToVarValViaAdapter(Object o, LHTypeAdapter<?> adapter) throws LHSerdeException {
+    private static VariableValue serializeWithAdapter(Object o, LHTypeAdapter<?> adapter) throws LHSerdeException {
         VariableValue.Builder out = VariableValue.newBuilder();
 
         switch (adapter.getVariableType()) {
@@ -403,7 +402,7 @@ public final class LHValueMapper {
                 + adapter.getTypeClass().getName());
     }
 
-    private VariableValue objToVarValWithoutTypeAdapter(Object o) {
+    private VariableValue serializeWithoutAdapter(Object o) {
         if (o instanceof VariableValue) return (VariableValue) o;
         if (o instanceof InlineStruct) {
             throw new LHSerdeException(
