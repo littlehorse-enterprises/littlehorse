@@ -100,27 +100,30 @@ public final class LHValueMapper {
             case MAP:
                 return deserializeNativeMapToObject(val, targetClazz);
             case UTC_TIMESTAMP:
-                Timestamp timestamp = val.getUtcTimestamp();
-                if (Timestamp.class.isAssignableFrom(targetClazz)) {
-                    return timestamp;
-                }
-                if (targetClazz == Instant.class) {
-                    return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
-                }
-                if (targetClazz == LocalDateTime.class) {
-                    Instant inst = Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
-                    return LocalDateTime.ofInstant(inst, ZoneId.systemDefault());
-                }
-                if (java.sql.Timestamp.class.isAssignableFrom(targetClazz)) {
-                    Instant inst = Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
-                    return new java.sql.Timestamp(inst.toEpochMilli());
-                }
-                return LHLibUtil.fromProtoTs(timestamp);
+                return deserializeTimestamp(val.getUtcTimestamp(), targetClazz);
             case VALUE_NOT_SET:
                 return null;
             default:
                 throw new LHSerdeException("Unsupported value case: " + val.getValueCase());
         }
+    }
+
+    private static Object deserializeTimestamp(Timestamp timestamp, Class<?> targetClazz) {
+        if (Timestamp.class.isAssignableFrom(targetClazz)) {
+            return timestamp;
+        }
+        if (targetClazz == Instant.class) {
+            return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+        }
+        if (targetClazz == LocalDateTime.class) {
+            Instant inst = Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+            return LocalDateTime.ofInstant(inst, ZoneId.systemDefault());
+        }
+        if (java.sql.Timestamp.class.isAssignableFrom(targetClazz)) {
+            Instant inst = Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+            return new java.sql.Timestamp(inst.toEpochMilli());
+        }
+        return LHLibUtil.fromProtoTs(timestamp);
     }
 
     private Object deserializeJson(String jsonStr, Class<?> targetClazz) {
@@ -436,29 +439,31 @@ public final class LHValueMapper {
         } else if (o instanceof Date) {
             out.setUtcTimestamp(LHLibUtil.fromDate((Date) o));
         } else {
-            // At this point, all we can do is try to make it a JSON type.
-            JsonResult jsonResult = LHLibUtil.serializeToJson(o);
-
-            switch (jsonResult.getType()) {
-                case ARRAY:
-                    out.setJsonArr(jsonResult.getJsonStr());
-                    break;
-                case OBJECT:
-                    out.setJsonObj(jsonResult.getJsonStr());
-                    break;
-                case PRIMITIVE:
-                    // Trims the quotes off the string
-                    out.setStr(jsonResult
-                            .getJsonStr()
-                            .substring(1, jsonResult.getJsonStr().length() - 1));
-                    break;
-                case NULL:
-                    break;
-                default:
-                    throw new LHSerdeException("Failed serializing object to Json: " + o.toString());
-            }
+            serializeJsonFallback(o, out);
         }
 
         return out.build();
+    }
+
+    private static void serializeJsonFallback(Object o, VariableValue.Builder out) {
+        JsonResult jsonResult = LHLibUtil.serializeToJson(o);
+
+        switch (jsonResult.getType()) {
+            case ARRAY:
+                out.setJsonArr(jsonResult.getJsonStr());
+                break;
+            case OBJECT:
+                out.setJsonObj(jsonResult.getJsonStr());
+                break;
+            case PRIMITIVE:
+                // Preserve the legacy conversion, which assumes a quoted JSON string.
+                String json = jsonResult.getJsonStr();
+                out.setStr(json.substring(1, json.length() - 1));
+                break;
+            case NULL:
+                break;
+            default:
+                throw new LHSerdeException("Failed serializing object to Json: " + o.toString());
+        }
     }
 }

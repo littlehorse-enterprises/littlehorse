@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.google.protobuf.Timestamp;
 import io.littlehorse.sdk.common.adapter.LHIntegerAdapter;
 import io.littlehorse.sdk.common.adapter.LHJsonObjAdapter;
 import io.littlehorse.sdk.common.adapter.LHStringAdapter;
@@ -25,6 +26,8 @@ import io.littlehorse.sdk.worker.LHStructDef;
 import io.littlehorse.sdk.worker.LHStructField;
 import io.littlehorse.sdk.worker.LHStructIgnore;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -181,6 +184,24 @@ public class LHLibUtilTest {
         Assertions.assertThat(varVal.getJsonObj())
                 .isEqualTo(
                         "{\"title\":\"Frankenstein\",\"soldUnits\":3000000,\"cost\":9.99,\"genres\":[\"Classic\",\"Horror\",\"Science Fiction\"],\"isBestseller\":true,\"additionalAttributes\":{\"Published Year\":\"1818\",\"ISBN\":\"9780141439471\",\"Author\":\"Mary Shelley\"}}");
+    }
+
+    @Test
+    void readsTimestampWithThePrecisionOfEachTargetType() {
+        Instant instant = Instant.parse("2020-01-02T03:04:05.123456789Z");
+        var timestamp = Timestamp.newBuilder()
+                .setSeconds(instant.getEpochSecond())
+                .setNanos(instant.getNano())
+                .build();
+        var value = VariableValue.newBuilder().setUtcTimestamp(timestamp).build();
+
+        assertThat(LHLibUtil.varValToObj(value, Timestamp.class)).isEqualTo(timestamp);
+        assertThat(LHLibUtil.varValToObj(value, Instant.class)).isEqualTo(instant);
+        assertThat(LHLibUtil.varValToObj(value, LocalDateTime.class))
+                .isEqualTo(LocalDateTime.ofInstant(instant, ZoneId.systemDefault()));
+        assertThat(LHLibUtil.varValToObj(value, java.sql.Timestamp.class))
+                .isEqualTo(new java.sql.Timestamp(instant.toEpochMilli()));
+        assertThat(LHLibUtil.varValToObj(value, Date.class)).isEqualTo(Date.from(instant));
     }
 
     @Test
