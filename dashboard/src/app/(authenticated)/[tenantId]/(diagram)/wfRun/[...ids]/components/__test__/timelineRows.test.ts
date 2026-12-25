@@ -149,6 +149,49 @@ describe('timeline rows', () => {
     expect(labels(buildTimelineRows(model, state({ expanded: { '0:1': true } })))).toHaveLength(8)
   })
 
+  it('leaves running threads out of the fastest and median', () => {
+    const wfRun = fanOut([5000, 7000, 9000, 8000, 6000, 1])
+    wfRun.status = LHStatus.RUNNING
+    wfRun.threadRuns[6] = { ...wfRun.threadRuns[6], status: LHStatus.RUNNING, endTime: undefined, nodeRuns: [] }
+    const [, row] = buildTimelineRows(buildTimelineModel(wfRun, 20_000), state())
+    expect(row.kind === 'step' && row.group).toMatchObject({
+      live: true,
+      fastest: { thread: 1, duration: 5000 },
+      median: { thread: 2, duration: 7000 },
+      slowest: { thread: 6 },
+    })
+  })
+
+  it('counts archived threads of a for-each and does not rank the ones that are left', () => {
+    const wfRun = fanOut([1, 2, 3, 4, 5, 6, 7, 8])
+    wfRun.threadRuns.splice(7)
+    const [, partial] = buildTimelineRows(buildTimelineModel(wfRun, null), state())
+    expect(partial).toMatchObject({ childCount: 8, group: { fastest: undefined, slowest: undefined } })
+    wfRun.threadRuns.splice(1)
+    const [, archived] = buildTimelineRows(buildTimelineModel(wfRun, null), state())
+    expect(archived).toMatchObject({ childCount: 8, childThreads: [], group: null })
+  })
+
+  it('shows the failure of a run the server stopped, which it leaves on a halted step', () => {
+    const wfRun = fanOut([])
+    wfRun.status = wfRun.threadRuns[0].status = LHStatus.ERROR
+    wfRun.threadRuns[0].nodeRuns[2].status = LHStatus.HALTING
+    wfRun.threadRuns[0].nodeRuns[2].failures = [
+      { failureName: 'INTERNAL_ERROR', message: 'Too many steps', wasProperlyHandled: false },
+    ]
+    const model = buildTimelineModel(wfRun, null)
+    expect(model.failureCount).toBe(1)
+    expect(labels(buildTimelineRows(model, state({ failuresOnly: true })))).toEqual(['entrypoint #0', '  2-exit'])
+  })
+
+  it('reveals a thread under a step the user collapsed', () => {
+    const model = buildTimelineModel(fromLhctl(recovered), null)
+    expect(labels(buildTimelineRows(model, state({ expanded: { '0:2': false } })))).not.toContain(
+      '    refund-payment #1'
+    )
+    expect(revealThread(model, 1).expand).toEqual(['0:2', 't:0'])
+  })
+
   it('keeps failed children visible under a collapsed group and opens them', () => {
     const statuses = [LHStatus.COMPLETED, LHStatus.COMPLETED, LHStatus.ERROR]
     const model = buildTimelineModel(fanOut([1, 2, 3, 4, 5, 6], statuses), null)

@@ -9,7 +9,6 @@ import { WF_RUN_STATUS } from '../../../components/Sidebar/Components/StatusColo
 import {
   failureMessage,
   isFailureStatus,
-  isHandledFailure,
   isUnhandledFailure,
   liveNote,
   statusLabel,
@@ -28,8 +27,10 @@ import {
   userTaskDefName,
 } from './TimelineTooltip'
 
-export const TIMELINE_GRID = 'grid grid-cols-[clamp(240px,25%,256px)_minmax(0,1fr)]'
+export const TIMELINE_GRID = 'grid grid-cols-[clamp(240px,25%,320px)_minmax(0,1fr)]'
 const ABNORMAL = new Set([LHStatus.ERROR, LHStatus.EXCEPTION, LHStatus.HALTED, LHStatus.HALTING])
+// Deeper rows share an indent, so names stay readable; aria-level still carries the real depth.
+const MAX_INDENT = 6
 const HIT_AREA = "before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
 
 type Props = {
@@ -138,7 +139,7 @@ const threadNote = (thread: TimelineThread, now: number | null) => {
   return live ? liveNote(live, now) : null
 }
 
-export const rowAriaLabel = (row: Row, model: TimelineModel, spec: WorkflowDefinition, now: number | null) => {
+const rowAriaLabel = (row: Row, model: TimelineModel, spec: WorkflowDefinition, now: number | null) => {
   const offset = (start: number | null) =>
     start !== null && model.timeline.start !== null
       ? `, started at +${formatDurationMs(start - model.timeline.start)}`
@@ -147,9 +148,10 @@ export const rowAriaLabel = (row: Row, model: TimelineModel, spec: WorkflowDefin
   if (row.kind === 'thread') {
     const { thread, duration, live } = row.thread
     const note = threadNote(row.thread, now)
-    return `Thread ${thread.threadSpecName} #${thread.number}, ${threadRole(model, row.thread).toLowerCase()}, ${statusLabel(thread.status)}, ${formatDurationMs(duration)}${live ? ' so far' : ''}${note ? ', ' + note : ''}`
+    const role = threadRole(model, row.thread)
+    return `Thread ${thread.threadSpecName} #${thread.number}, ${role[0].toLowerCase()}${role.slice(1)}, ${statusLabel(thread.status)}, ${formatDurationMs(duration)}${live ? ' so far' : ''}${note ? ', ' + note : ''}`
   }
-  const { node, group, childThreads } = row
+  const { node, group, childThreads, childCount } = row
   const { nodeRun, thread } = node
   const timing =
     node.kind === 'bar'
@@ -160,18 +162,19 @@ export const rowAriaLabel = (row: Row, model: TimelineModel, spec: WorkflowDefin
           ? 'no end time'
           : 'no timestamps'
   const parts = [
-    `${nodeRun.nodeName}, ${typeLabel(node.type).toLowerCase()}, ${thread.threadSpecName} #${thread.number} position ${nodeRun.id?.position ?? '?'}, ${statusLabel(nodeRun.status)}, ${timing}${offset(node.start)}`,
+    `${nodeRun.nodeName}, ${typeLabel(node.type).toLowerCase()}, ${thread.threadSpecName} #${thread.number} position ${nodeRun.id?.position ?? '?'}, ${statusLabel(node.status)}, ${timing}${offset(node.start)}`,
   ]
-  if (isFailureStatus(nodeRun.status)) parts.push(failureMessage(nodeRun))
+  if (isFailureStatus(node.status)) parts.push(failureMessage(nodeRun))
   const handler = nodeRun.failures.find(f => f.failureHandlerThreadrunId !== undefined)?.failureHandlerThreadrunId
   if (handler !== undefined)
     parts.push(
-      `${isHandledFailure(nodeRun) ? 'handled by' : 'handler'} ${model.threads.get(handler)?.thread.threadSpecName ?? 'thread'} #${handler}`
+      `${node.handled ? 'handled by' : 'handler'} ${model.threads.get(handler)?.thread.threadSpecName ?? 'thread'} #${handler}`
     )
-  if (group)
-    parts.push(
-      `${childThreads.length} ${group.spec} threads${group.slowest ? `, slowest #${group.slowest.thread}` : ''}`
-    )
+  if (group || childThreads.length < childCount) {
+    parts.push(`${childCount} threads`)
+    if (childThreads.length < childCount) parts.push(`${childThreads.length} shown`)
+    if (group?.slowest) parts.push(`slowest ${group.live ? 'so far ' : ''}#${group.slowest.thread}`)
+  }
   const note = liveNote(node, now, userTaskDefName(spec, node))
   if (note) parts.push(note)
   return parts.join(', ')
@@ -186,7 +189,7 @@ const StepTrack = ({
   plain,
 }: Pick<Props, 'row' | 'model' | 'spec' | 'now' | 'selected'> & { plain: boolean }) => {
   if (row.kind !== 'step') return null
-  const { node, group, expanded, childThreads } = row
+  const { node, group, expanded, childThreads, childCount } = row
   const { nodeRun } = node
   const x = (time: number) => ((time - model.timeline.start!) / model.timeline.span) * 100
   if (node.kind === 'none' || node.start === null)
@@ -198,8 +201,8 @@ const StepTrack = ({
         —
       </span>
     )
-  const colors = WF_RUN_STATUS[nodeRun.status].timeline
-  const failed = isFailureStatus(nodeRun.status)
+  const colors = WF_RUN_STATUS[node.status].timeline
+  const failed = isFailureStatus(node.status)
   const ring = selected ? `ring-2 ring-offset-1 ${colors.ring}` : undefined
   const tooltip = <StepTooltip node={node} model={model} spec={spec} now={now} />
   const start = x(node.start)
@@ -208,7 +211,12 @@ const StepTrack = ({
   if (group && !expanded && group.start !== null && group.end !== null) {
     const envelope = WF_RUN_STATUS[group.worst].timeline
     marks.push(
-      <Hint key="group" content={<GroupTooltip node={node} group={group} size={childThreads.length} model={model} />}>
+      <Hint
+        key="group"
+        content={
+          <GroupTooltip node={node} group={group} loaded={childThreads.length} total={childCount} model={model} />
+        }
+      >
         <span
           className={cn('absolute top-[9px] h-2.5 rounded-[3px]', envelope.wait, HIT_AREA)}
           style={{ left: `${x(group.start)}%`, width: `max(3px, ${x(group.end) - x(group.start)}%)` }}
@@ -268,13 +276,13 @@ const StepTrack = ({
   if (failed || node.kind === 'open')
     marks.push(
       <Hint key="marker" content={tooltip}>
-        <FailureMarker status={nodeRun.status} at={markerAt} ring={selected ? colors.ring : undefined} />
+        <FailureMarker status={node.status} at={markerAt} ring={selected ? colors.ring : undefined} />
       </Hint>
     )
 
   let label: ReactNode = null
   if (failed) {
-    const handled = isHandledFailure(nodeRun)
+    const { handled } = node
     label = (
       <Label anchor={markerAt} offset={12} plain={plain}>
         {node.kind === 'bar' && (
@@ -292,16 +300,16 @@ const StepTrack = ({
   } else if (node.kind === 'open') {
     label = (
       <Label anchor={markerAt} offset={12} plain={plain}>
-        <span className="text-muted-foreground">{statusLabel(nodeRun.status)}</span>
+        <span className="text-muted-foreground">{statusLabel(node.status)}</span>
       </Label>
     )
   } else if (group && !expanded && group.start !== null && group.end !== null) {
     label = (
-      <Label anchor={x(group.end)} plain={plain}>
-        <Duration value={group.end - group.start} live={false} selected={selected} />
+      <Label anchor={group.live ? 100 : x(group.end)} plain={plain}>
+        <Duration value={group.end - group.start} live={group.live} selected={selected} />
         {group.slowest && (
           <>
-            <span className="text-muted-foreground"> · slowest </span>
+            <span className="text-muted-foreground"> · slowest {group.live && 'so far '}</span>
             <span className="tabular-nums text-foreground/80">#{group.slowest.thread}</span>
           </>
         )}
@@ -366,7 +374,7 @@ const ThreadTrack = ({
         thread.nodes.length <= THREAD_PAGE_THRESHOLD &&
         thread.nodes.map((node: TimelineNode) => {
           if (node.start === null || node.end === null) return null
-          const status = node.nodeRun.status
+          const { status } = node
           if (isFailureStatus(status)) return <FailureMarker key={node.key} status={status} at={x(node.end)} compact />
           if (node.kind !== 'bar') return null
           const nodeColors = WF_RUN_STATUS[status].timeline
@@ -401,10 +409,9 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
   const { row, index, model, spec, now, ticks, selected, focusable, onActivate, onToggle, rowRef } = props
   const live = model.timeline.live
   const tint =
-    row.kind === 'step' && isUnhandledFailure(row.node.nodeRun)
-      ? WF_RUN_STATUS[row.node.nodeRun.status].timeline.rowTint
-      : undefined
+    row.kind === 'step' && isUnhandledFailure(row.node) ? WF_RUN_STATUS[row.node.status].timeline.rowTint : undefined
   const plain = selected || tint !== undefined
+  const indent = Math.min(row.depth, MAX_INDENT)
   const expandable = row.kind !== 'more' && row.expandable
 
   return (
@@ -413,7 +420,7 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
       role="treeitem"
       aria-level={row.depth + 1}
       aria-expanded={expandable ? row.expanded : undefined}
-      aria-selected={row.kind === 'step' ? selected : undefined}
+      aria-selected={row.kind === 'more' ? undefined : selected}
       aria-label={rowAriaLabel(row, model, spec, now)}
       tabIndex={focusable ? 0 : -1}
       data-row-key={row.key}
@@ -426,11 +433,8 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
           : (tint ?? '[--row-bg:hsl(var(--background))] hover:bg-muted/50')
       )}
     >
-      <div
-        className="relative flex h-full min-w-0 items-center gap-1.5 pr-2"
-        style={{ paddingLeft: 12 + row.depth * 12 }}
-      >
-        {Array.from({ length: row.depth }, (_, level) => (
+      <div className="relative flex h-full min-w-0 items-center gap-1.5 pr-2" style={{ paddingLeft: 12 + indent * 12 }}>
+        {Array.from({ length: indent }, (_, level) => (
           <span
             key={level}
             className="absolute inset-y-0 w-px bg-border"
@@ -543,6 +547,6 @@ const ForEachChips = ({ row }: { row: Extract<Row, { kind: 'step' }> }) => (
             </span>
           )
         })}
-    <ThreadNumber number={row.childThreads.length} prefix="×" />
+    <ThreadNumber number={row.childCount} prefix="×" />
   </span>
 )

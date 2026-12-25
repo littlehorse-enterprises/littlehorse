@@ -2,9 +2,16 @@ import type { WfRunResponse } from '@/app/actions/getWfRun'
 import { useNow } from '@/app/hooks/useNow'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { LHStatus, NodeRun, TaskNode, ThreadRun, Timestamp, WfRun, WfSpec } from 'littlehorse-client/proto'
+import { useContext } from 'react'
+import { DiagramContext } from '../../../../context/DiagramContext'
 import { ExecutionTimeline } from '../ExecutionTimeline'
 
-jest.mock('../../../../components/Sidebar', () => ({ Sidebar: () => <div>Step details</div> }))
+jest.mock('../../../../components/Sidebar', () => ({
+  Sidebar: () => {
+    const { setThread } = useContext(DiagramContext)
+    return <button onClick={() => setThread({ name: 'child', number: 0 })}>Step details</button>
+  },
+}))
 jest.mock('@/app/hooks/useNow', () => ({ useNow: jest.fn() }))
 let params = new URLSearchParams()
 jest.mock('next/navigation', () => ({ useSearchParams: () => params }))
@@ -88,6 +95,14 @@ it('highlights a step selected in the diagram', () => {
   renderTimeline(fixture())
   expect(step('step-2')).toHaveAttribute('aria-selected', 'true')
   expect(step('step-1')).toHaveAttribute('aria-selected', 'false')
+})
+
+it('highlights the selected thread, and closes details without leaving the thread', () => {
+  params = new URLSearchParams('threadRunNumber=0')
+  renderTimeline(fixture())
+  expect(screen.getAllByRole('treeitem', { selected: true })).toEqual([screen.getAllByRole('treeitem')[0]])
+  fireEvent.keyDown(step('step-1'), { key: 'Escape' })
+  expect(replaceState).not.toHaveBeenCalled()
 })
 
 it('toggles a thread row and selects its thread', () => {
@@ -218,7 +233,7 @@ it('notes thread runs it cannot show', () => {
   const wfRun = fixture()
   wfRun.greatestThreadrunNumber = 3
   renderTimeline(wfRun)
-  expect(screen.getByText('3 thread runs aren’t shown (archived or queued).')).toBeInTheDocument()
+  expect(screen.getByText('3 thread runs aren’t shown (archived).')).toBeInTheDocument()
 })
 
 it('renders a useful empty state before a run reaches its first node', () => {
@@ -241,4 +256,35 @@ it('opens the selected occurrence and restores focus when details close', () => 
   expect(onShowInDiagram).toHaveBeenCalled()
   fireEvent.keyDown(screen.getByRole('button', { name: 'Close step details' }), { key: 'Escape' })
   expect(step('step-1')).toHaveFocus()
+})
+
+it('focuses the thread when the details of a hidden step close', () => {
+  const wfRun = fixture()
+  wfRun.threadRuns[0].nodeRuns[2].nodeType = { oneofKind: 'exit', exit: {} }
+  params = new URLSearchParams('threadRunNumber=0&node=step-2&nodeRunPosition=2')
+  renderTimeline(wfRun)
+  fireEvent.keyDown(step('step-2'), { key: 'Escape' })
+  expect(screen.getAllByRole('treeitem')[0]).toHaveFocus()
+})
+
+it('opens the thread the selected step started when a loop started several', () => {
+  const wfRun = fixture()
+  for (const child of [1, 2]) {
+    wfRun.threadRuns[0].nodeRuns[child].nodeType = {
+      oneofKind: 'startThread',
+      startThread: { childThreadId: child, threadSpecName: 'child' },
+    }
+    wfRun.threadRuns.push({
+      ...ThreadRun.create({ number: child, threadSpecName: 'child', status: LHStatus.COMPLETED, parentThreadId: 0 }),
+      nodeRuns: [],
+    })
+  }
+  const wfSpec = WfSpec.create({
+    threadSpecs: { main: { nodes: { 'step-2': { node: { oneofKind: 'task', task: TaskNode.create() } } } } },
+  })
+  params = new URLSearchParams('threadRunNumber=0&node=step-2&nodeRunPosition=2')
+  const onSelectThread = jest.fn()
+  renderTimeline(wfRun, { wfSpec, onSelectThread })
+  fireEvent.click(screen.getByText('Step details'))
+  expect(onSelectThread).toHaveBeenCalledWith({ name: 'child', number: 2 })
 })

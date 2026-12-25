@@ -6,14 +6,15 @@ import {
   CircleArrowOutUpRight,
   CircleDot,
   CircleEqual,
-  CirclePlay,
-  CircleStop,
   Clock,
   Ellipsis,
   MailOpen,
   Merge,
+  Play,
   Settings,
   Spool,
+  Square,
+  TrendingUpDown,
   User,
   Workflow,
 } from 'lucide-react'
@@ -21,8 +22,9 @@ import { ReactNode } from 'react'
 import { WF_RUN_STATUS } from '../../../components/Sidebar/Components/StatusColor'
 import {
   failureMessage,
-  isHandledFailure,
+  isFailureStatus,
   liveNote,
+  mainFailure,
   statusLabel,
   timelineTimestamp,
   type NodeRunType,
@@ -37,14 +39,14 @@ const TYPE_ICONS: Partial<Record<NodeRunType, typeof Settings>> = {
   externalEvent: MailOpen,
   sleep: Clock,
   waitForThreads: Merge,
-  startThread: Spool,
-  startMultipleThreads: Spool,
+  startThread: TrendingUpDown,
+  startMultipleThreads: TrendingUpDown,
   runChildWf: Workflow,
   waitForChildWf: Workflow,
   waitForCondition: CircleEqual,
   throwEvent: CircleArrowOutUpRight,
-  entrypoint: CirclePlay,
-  exit: CircleStop,
+  entrypoint: Play,
+  exit: Square,
 }
 
 const TYPE_LABELS: Record<NodeRunType, string> = {
@@ -214,7 +216,7 @@ export const StepTooltip = ({
   if (userTask) items.push(['User task', userTask])
   if (node.start !== null) items.push(['Started', <Time key="started" time={node.start} model={model} />])
   if (node.end !== null && !node.live && node.kind === 'bar')
-    items.push(['Ended', <Time key="ended" time={node.end} model={model} />])
+    items.push([isFailureStatus(node.status) ? 'Failed' : 'Ended', <Time key="ended" time={node.end} model={model} />])
   const note = liveNote(node, now, userTask)
   if (note)
     items.push([
@@ -223,15 +225,14 @@ export const StepTooltip = ({
         {note}
       </span>,
     ])
-  const failure = nodeRun.failures[0]
+  const failure = mainFailure(nodeRun)
   if (failure || nodeRun.errorMessage) {
-    const handled = isHandledFailure(nodeRun)
     items.push([
       'Failure',
       <span key="failure">
         {failure && <span className="block font-mono">{failure.failureName}</span>}
-        <span className={handled ? 'text-muted-foreground' : WF_RUN_STATUS[nodeRun.status].timeline.text}>
-          {failureMessage(nodeRun)}
+        <span className={node.handled ? 'text-muted-foreground' : WF_RUN_STATUS[node.status].timeline.text}>
+          {failureMessage(nodeRun, 300)}
         </span>
       </span>,
     ])
@@ -240,7 +241,7 @@ export const StepTooltip = ({
   const handlerThread = handler !== undefined ? model.threads.get(handler) : undefined
   if (handlerThread)
     items.push([
-      isHandledFailure(nodeRun) ? 'Handled by' : 'Handler',
+      node.handled ? 'Handled by' : 'Handler',
       <span key="handler" className="inline-flex items-center gap-1.5">
         {handlerThread.thread.threadSpecName}
         <ThreadNumber number={handler!} />
@@ -251,7 +252,7 @@ export const StepTooltip = ({
     <>
       <Title icon={<TypeIcon type={node.type} />}>{nodeRun.nodeName}</Title>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-muted-foreground">
-        <StatusPill status={nodeRun.status} />
+        <StatusPill status={node.status} />
         <span>
           {typeLabel(node.type)} · {thread.threadSpecName} #{thread.number} · position {nodeRun.id?.position ?? '?'}
         </span>
@@ -325,12 +326,14 @@ export const ThreadTooltip = ({
 export const GroupTooltip = ({
   node,
   group,
-  size,
+  loaded,
+  total,
   model,
 }: {
   node: TimelineNode
   group: TimelineGroup
-  size: number
+  loaded: number
+  total: number
   model: TimelineModel
 }) => {
   const threadDuration = (entry?: { thread: number; duration: number }) =>
@@ -345,7 +348,7 @@ export const GroupTooltip = ({
       <Title icon={<TypeIcon type={node.type} />}>
         <span className="inline-flex items-center gap-1.5">
           {node.nodeRun.nodeName}
-          <ThreadNumber number={size} prefix="×" />
+          <ThreadNumber number={total} prefix="×" />
         </span>
       </Title>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-muted-foreground">
@@ -356,15 +359,19 @@ export const GroupTooltip = ({
       </div>
       <Details
         items={[
-          ['Fastest', threadDuration(group.fastest)],
-          ['Median', threadDuration(group.median)],
-          [
-            'Slowest',
-            <span key="slowest" className="font-medium">
-              {threadDuration(group.slowest)}
-            </span>,
-          ],
-          ['Span', <SpanValue key="span" duration={span} live={false} model={model} />],
+          ...(loaded < total
+            ? [['Shown', `${loaded} of ${total} threads`] satisfies [string, ReactNode]]
+            : ([
+                ['Fastest', threadDuration(group.fastest) ?? '—'],
+                ['Median', threadDuration(group.median) ?? '—'],
+                [
+                  group.live ? 'Slowest so far' : 'Slowest',
+                  <span key="slowest" className="font-medium">
+                    {threadDuration(group.slowest) ?? '—'}
+                  </span>,
+                ],
+              ] satisfies [string, ReactNode][])),
+          ['Span', <SpanValue key="span" duration={span} live={group.live} model={model} />],
         ]}
       />
     </>

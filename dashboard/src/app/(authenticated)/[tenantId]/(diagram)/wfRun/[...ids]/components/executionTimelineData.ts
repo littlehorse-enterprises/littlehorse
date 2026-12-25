@@ -1,15 +1,19 @@
 import type { ThreadRunWithNodeRuns, WfRunResponse } from '@/app/actions/getWfRun'
+import { hasEnded } from '@/app/utils'
 import { formatDurationMs } from '@/app/utils/dateTime'
-import { LHStatus, NodeRun, Timestamp } from 'littlehorse-client/proto'
+import { LHStatus, NodeRun, Timestamp, WaitForThreadsRun_WaitingThreadStatus } from 'littlehorse-client/proto'
 
 export type NodeRunType = NonNullable<NodeRun['nodeType']['oneofKind']> | 'unknown'
-export type TimelineNodeKind = 'bar' | 'instant' | 'open' | 'none'
+type TimelineNodeKind = 'bar' | 'instant' | 'open' | 'none'
 
 export type TimelineNode = {
   key: string
   nodeRun: NodeRun
   thread: ThreadRunWithNodeRuns
   type: NodeRunType
+  // The NodeRun's status, or ERROR when the server stopped the run and left the failure on a halted step.
+  status: LHStatus
+  handled: boolean
   waiting: boolean
   kind: TimelineNodeKind
   start: number | null
@@ -22,7 +26,6 @@ export type ExecutionTimeline = {
   nodes: TimelineNode[]
   start: number | null
   end: number | null
-  elapsed: number | null
   span: number
   live: boolean
   now: number | null
@@ -52,6 +55,11 @@ export const isActiveStatus = (status: LHStatus) =>
 
 export const isFailureStatus = (status: LHStatus) => status === LHStatus.ERROR || status === LHStatus.EXCEPTION
 
+const isHandledFailure = (nodeRun: NodeRun) =>
+  nodeRun.failures.length > 0 && nodeRun.failures.every(failure => failure.wasProperlyHandled)
+
+export const isUnhandledFailure = (node: TimelineNode) => isFailureStatus(node.status) && !node.handled
+
 // Validate timestamps before putting them on an axis; a missing time is different from epoch zero.
 export const timelineTimestamp = (timestamp?: Timestamp): number | null => {
   if (!timestamp) return null
@@ -69,7 +77,7 @@ export const timelineTimestamp = (timestamp?: Timestamp): number | null => {
 
 export const buildExecutionTimeline = (wfRun: WfRunResponse['wfRun'], now: number | null): ExecutionTimeline => {
   const workflowStart = timelineTimestamp(wfRun.startTime)
-  const workflowEnd = timelineTimestamp(wfRun.endTime)
+  const workflowEnd = hasEnded(wfRun.status) ? timelineTimestamp(wfRun.endTime) : null
   // Status decides liveness: a rescued WfRun is RUNNING again but keeps its old endTime.
   const workflowActive = isActiveStatus(wfRun.status)
   // Never let the browser's clock fall behind what the server already recorded.
@@ -89,6 +97,27 @@ export const buildExecutionTimeline = (wfRun: WfRunResponse['wfRun'], now: numbe
           timelineTimestamp(nodeRun.endTime) ?? -Infinity
         )
     }
+  const threads = new Map(wfRun.threadRuns.map(thread => [thread.number, thread]))
+  const waits = new Map<number, { handler: number; arrival: number | null }>()
+  for (const { nodeRuns } of wfRun.threadRuns)
+    for (const { nodeType, arrivalTime } of nodeRuns)
+      if (nodeType.oneofKind === 'waitForThreads')
+        for (const { threadRunNumber, failureHandlerThreadRunId: handler } of nodeType.waitForThreads.threads)
+          if (handler !== undefined) waits.set(threadRunNumber, { handler, arrival: timelineTimestamp(arrivalTime) })
+  // The server records no end time on a failed step, but the handler starts, or the run ends, as soon as it fails.
+  const failedAt = (nodeRun: NodeRun, thread: number, isLast: boolean) => {
+    if (!isFailureStatus(nodeRun.status)) return null
+    const handler = nodeRun.failures.find(f => f.failureHandlerThreadrunId !== undefined)?.failureHandlerThreadrunId
+    if (handler !== undefined) return timelineTimestamp(threads.get(handler)?.startTime)
+    if (!isLast) return null
+    const wait = waits.get(thread)
+    if (wait) {
+      const handled = timelineTimestamp(threads.get(wait.handler)?.startTime)
+      // A parent that reached its wait after the failure starts the handler on arrival, which says nothing about when.
+      return handled !== null && wait.arrival !== null && handled - wait.arrival > 100 ? handled : null
+    }
+    return thread === 0 && isFailureStatus(wfRun.status) ? workflowEnd : null
+  }
   const nodes: TimelineNode[] = []
   let earliest = workflowStart
   let latest = workflowActive ? workflowStart : (workflowEnd ?? workflowStart)
@@ -102,10 +131,15 @@ export const buildExecutionTimeline = (wfRun: WfRunResponse['wfRun'], now: numbe
     includeTime(timelineTimestamp(thread.startTime))
     includeTime(timelineTimestamp(thread.endTime))
     const threadActive = timelineTimestamp(thread.endTime) === null && isActiveStatus(thread.status)
+    // A child's failure can also be handled where its parent waits for it.
+    const handledByParent =
+      thread.parentThreadId !== undefined &&
+      (threads.get(thread.parentThreadId)?.handledFailedChildren.includes(thread.number) ?? false)
     const ordered = [...thread.nodeRuns].sort((a, b) => (a.id?.position ?? 0) - (b.id?.position ?? 0))
     for (const [index, nodeRun] of ordered.entries()) {
       const start = timelineTimestamp(nodeRun.arrivalTime)
-      const recordedEnd = timelineTimestamp(nodeRun.endTime)
+      const recordedEnd =
+        timelineTimestamp(nodeRun.endTime) ?? failedAt(nodeRun, thread.number, index === ordered.length - 1)
       const live = recordedEnd === null && workflowActive && threadActive && isActiveStatus(nodeRun.status)
       // Never extend a completed, failed, or halted node to the current wall clock.
       let end = recordedEnd ?? (live && effectiveNow !== null && start !== null ? Math.max(start, effectiveNow) : null)
@@ -119,6 +153,11 @@ export const buildExecutionTimeline = (wfRun: WfRunResponse['wfRun'], now: numbe
         nodeRun,
         thread,
         type,
+        status:
+          nodeRun.failures.some(f => !f.wasProperlyHandled) && !isFailureStatus(nodeRun.status)
+            ? LHStatus.ERROR
+            : nodeRun.status,
+        handled: isHandledFailure(nodeRun) || handledByParent,
         waiting: WAITING_TYPES.has(type),
         kind: start === null ? 'none' : end === null ? 'open' : end === start ? 'instant' : 'bar',
         start,
@@ -133,9 +172,7 @@ export const buildExecutionTimeline = (wfRun: WfRunResponse['wfRun'], now: numbe
   const start = earliest
   const end = latest
   const span = start !== null && end !== null ? Math.max(1, end - start) : 1
-  const until = workflowActive ? effectiveNow : workflowEnd
-  const elapsed = workflowStart !== null && until !== null ? Math.max(0, until - workflowStart) : null
-  return { nodes, start, end, elapsed, span, live: workflowActive, now: effectiveNow }
+  return { nodes, start, end, span, live: workflowActive, now: effectiveNow }
 }
 
 export const buildTimelineThreads = (wfRun: WfRunResponse['wfRun'], timeline: ExecutionTimeline): TimelineThread[] => {
@@ -160,10 +197,10 @@ export const buildTimelineThreads = (wfRun: WfRunResponse['wfRun'], timeline: Ex
       const recordedEnd = timelineTimestamp(thread.endTime)
       const live = timeline.live && recordedEnd === null && isActiveStatus(thread.status)
       // A WfRun mirrors its entrypoint thread, so a finished entrypoint without an end time ends with the run.
-      const mirrored = thread.number === 0 && !isActiveStatus(wfRun.status) ? timelineTimestamp(wfRun.endTime) : null
+      const mirrored = thread.number === 0 && hasEnded(wfRun.status) ? timelineTimestamp(wfRun.endTime) : null
       // Failed and halted threads often have no end time; the last step they reached is not when they ended.
       const finish = recordedEnd ?? mirrored ?? (thread.status === LHStatus.COMPLETED ? last : null)
-      // Some workers report a task's start as its end, so a thread can claim to end before its own steps.
+      // The server times ends and arrivals differently, so a thread can claim to end a few ms before its own steps.
       const end = live ? timeline.now : finish !== null ? Math.max(finish, last ?? finish) : last
       const timed = live || finish !== null
       return {
@@ -199,14 +236,13 @@ export const niceTicks = (span: number, domainWidth: number, live = false): numb
 
 export const statusLabel = (status: LHStatus) => LHStatus[status]?.toLowerCase() ?? 'unknown'
 
-export const isHandledFailure = (nodeRun: NodeRun) =>
-  nodeRun.failures.length > 0 && nodeRun.failures.every(failure => failure.wasProperlyHandled)
+// The failure that matters: the one nothing handled, or else the first.
+export const mainFailure = ({ failures }: NodeRun) => failures.findLast(f => !f.wasProperlyHandled) ?? failures[0]
 
-export const isUnhandledFailure = (nodeRun: NodeRun) => isFailureStatus(nodeRun.status) && !isHandledFailure(nodeRun)
-
-export const failureMessage = (nodeRun: NodeRun) => {
-  const line = (nodeRun.errorMessage ?? nodeRun.failures[0]?.message ?? statusLabel(nodeRun.status)).split('\n')[0]
-  return line.length > 60 ? `${line.slice(0, 59)}…` : line
+export const failureMessage = (nodeRun: NodeRun, maxLength = 60) => {
+  const message = nodeRun.failures.length > 1 ? mainFailure(nodeRun).message : nodeRun.errorMessage
+  const line = (message ?? nodeRun.failures[0]?.message ?? statusLabel(nodeRun.status)).split('\n')[0]
+  return line.length > maxLength ? `${line.slice(0, maxLength - 1)}…` : line
 }
 
 // What a live step is waiting on, read from the NodeRun payload only.
@@ -223,7 +259,13 @@ export const liveNote = (node: TimelineNode, now: number | null, userTaskDefName
       return `awaiting ${nodeType.externalEvent.externalEventDefId?.name ?? 'event'}`
     case 'waitForThreads': {
       const { threads } = nodeType.waitForThreads
-      return `${threads.filter(thread => isActiveStatus(thread.threadStatus)).length} of ${threads.length} threads left`
+      // A halted child, or a failed one whose handler is running, still holds up the wait.
+      const left = threads.filter(
+        ({ waitingStatus }) =>
+          waitingStatus === WaitForThreadsRun_WaitingThreadStatus.THREAD_IN_PROGRESS ||
+          waitingStatus === WaitForThreadsRun_WaitingThreadStatus.THREAD_HANDLING_FAILURE
+      )
+      return `${left.length} of ${threads.length} threads left`
     }
     case 'userTask':
       return `awaiting ${userTaskDefName ?? 'user task'}`

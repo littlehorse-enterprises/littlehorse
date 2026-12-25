@@ -7,13 +7,22 @@ import type { TimelineNode } from './executionTimelineData'
 
 type Props = Pick<WfRunResponse, 'wfRun' | 'wfSpec'> & {
   selected: TimelineNode
+  childThreads: number[]
   onShowInDiagram?: () => void
   onSelectThread: (thread: ThreadType) => void
   onClose: () => void
 }
 
 // A timeline step represents one particular visit to a node, including in loops.
-export const TimelineSidebar = ({ selected, wfRun, wfSpec, onSelectThread, onClose, onShowInDiagram }: Props) => {
+export const TimelineSidebar = ({
+  selected,
+  childThreads,
+  wfRun,
+  wfSpec,
+  onSelectThread,
+  onClose,
+  onShowInDiagram,
+}: Props) => {
   const { nodeRun, thread: run } = selected
   const thread = { name: run.threadSpecName, number: run.number }
   const node = wfSpec.threadSpecs[thread.name]?.nodes[nodeRun.nodeName]
@@ -32,9 +41,10 @@ export const TimelineSidebar = ({ selected, wfRun, wfSpec, onSelectThread, onClo
         selectedNode,
         setThread: next => {
           const target = typeof next === 'function' ? next(thread) : next
-          const child = wfRun.threadRuns.find(
-            t => t.threadSpecName === target.name && (target.number === 0 || t.number === target.number)
-          )
+          const named = wfRun.threadRuns.filter(t => t.threadSpecName === target.name)
+          // Some links only know the ThreadSpec; in a loop, this step's own child is the one meant.
+          const child =
+            named.find(t => t.number === target.number) ?? named.find(t => childThreads.includes(t.number)) ?? named[0]
           if (child) onSelectThread({ name: target.name, number: child.number })
         },
         setSelectedNode: onClose,

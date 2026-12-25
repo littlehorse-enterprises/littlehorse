@@ -47,6 +47,7 @@ import {
 import { getNodeRunsList, LayoutManager, NodeRunsResolver } from './LayoutManager'
 import nodeTypes from './NodeTypes'
 import { extractNodes, getNodeAfterEntrypoint } from './NodeTypes/extractNodes'
+import { replaceSearchParams } from '../hooks/replaceSearchParams'
 import { useHandlerInspection } from '../hooks/useHandlerInspection'
 import { Sidebar } from './Sidebar'
 import { ThreadPanel } from './ThreadPanel'
@@ -378,6 +379,17 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   useEffect(() => {
     onThreadChange?.(thread)
   }, [thread, onThreadChange])
+
+  // Share the picked node with the execution timeline. Only a new pick counts: when the thread changes,
+  // `node` still belongs to the previous one. Nodes of inlined handlers belong to another ThreadRun.
+  useEffect(() => {
+    if (!wfRun || !node || !(node.id in threadSpec.nodes) || node.id === requestedNode) return
+    replaceSearchParams(params => {
+      params.set('threadRunNumber', String(thread.number))
+      params.set('node', node.id)
+      params.delete('nodeRunPosition')
+    })
+  }, [node?.id])
 
   const viewportKey = `lh-viewport:${pathname}:${thread.name}`
 

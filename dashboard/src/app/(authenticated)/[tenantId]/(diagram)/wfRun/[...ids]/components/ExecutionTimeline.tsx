@@ -1,6 +1,7 @@
 'use client'
 
 import type { ThreadType } from '@/app/(authenticated)/[tenantId]/(diagram)/context'
+import { replaceSearchParams } from '@/app/(authenticated)/[tenantId]/(diagram)/hooks/replaceSearchParams'
 import type { WfRunResponse } from '@/app/actions/getWfRun'
 import { useNow } from '@/app/hooks/useNow'
 import type { WorkflowDefinition } from '@/types'
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { LHStatus } from 'littlehorse-client/proto'
 import { ListFilter, Search, X } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { CSSProperties, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -26,12 +28,6 @@ import {
   type TimelineRow as Row,
 } from './timelineRows'
 import { TimelineSidebar } from './TimelineSidebar'
-
-const writeParams = (update: (params: URLSearchParams) => void) => {
-  const params = new URLSearchParams(window.location.search)
-  update(params)
-  window.history.replaceState(null, '', `?${params}`)
-}
 
 const SEARCH_THRESHOLD = 50
 
@@ -63,7 +59,8 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
   const live = model.timeline.live
   const searchParams = useSearchParams()
   const selected = useMemo(() => resolveSelection(model, searchParams), [model, searchParams])
-  const selectedKey = selected?.key ?? null
+  const selectedThread = Number(searchParams.get('threadRunNumber') ?? NaN)
+  const selectedKey = selected?.key ?? (model.threads.has(selectedThread) ? threadKey(selectedThread) : null)
   // Only a hidden structural step needs the row list rebuilt when it is selected.
   const pinnedKey = selected && isStructural(selected) ? selected.key : null
 
@@ -100,12 +97,14 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
     })
   }, [])
 
-  // Open the ancestors of a newly selected NodeRun once; the user's own toggles win afterwards.
+  // Open the ancestors of a newly selected row once; the user's own toggles win afterwards.
   useEffect(() => {
     if (!selectedKey) return
-    if (!selectedHere.current) applyReveal(revealNode(modelRef.current, selectedKey))
-    // A step picked in the diagram may be far down the list; one picked here is already in view.
-    if (!selectedHere.current) pendingScroll.current = selectedKey
+    // A selection made in the diagram may be far down the list; one made here is already in view.
+    if (!selectedHere.current) {
+      applyReveal(selected ? revealNode(modelRef.current, selectedKey) : revealThread(modelRef.current, selectedThread))
+      pendingScroll.current = selectedKey
+    }
     selectedHere.current = false
   }, [selectedKey, applyReveal])
 
@@ -135,7 +134,9 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
       scroller.scrollTop = Math.max(0, top - (scroller.clientHeight - row.offsetHeight) / 2)
     }
   }, [rows, selectedKey])
-  const gutter = live ? Math.min(240, Math.max(160, Math.round((trackWidth ?? 0) * 0.2))) : 112
+  // Room to the right of the axis for a live step's note or a failure's message.
+  const gutter =
+    live || model.failureCount > 0 ? Math.min(240, Math.max(160, Math.round((trackWidth ?? 0) * 0.2))) : 112
   const domainWidth = trackWidth === null ? 800 : Math.max(120, trackWidth - 12 - gutter)
   // Keep the same array while the values hold, so rows can skip re-rendering.
   const tickKey = niceTicks(model.timeline.span, domainWidth, live).join(',')
@@ -155,7 +156,9 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
   }, [rows, focusRow])
 
   const clearSelection = useCallback(() => {
-    writeParams(params => {
+    if (!new URLSearchParams(window.location.search).has('node')) return
+    selectedHere.current = true
+    replaceSearchParams(params => {
       params.delete('node')
       params.delete('nodeRunPosition')
     })
@@ -174,8 +177,9 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
       } else if (row.kind === 'thread') {
         if (row.expandable) toggle(row)
         const { number, threadSpecName } = row.thread.thread
+        selectedHere.current = row.key !== selectedKeyRef.current
         onSelectThread?.({ name: threadSpecName, number })
-        writeParams(params => {
+        replaceSearchParams(params => {
           params.set('threadRunNumber', String(number))
           params.delete('node')
           params.delete('nodeRunPosition')
@@ -185,7 +189,7 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
       } else {
         const { nodeRun, thread } = row.node
         selectedHere.current = true
-        writeParams(params => {
+        replaceSearchParams(params => {
           params.set('threadRunNumber', String(thread.number))
           params.set('node', nodeRun.nodeName)
           if (nodeRun.id) params.set('nodeRunPosition', String(nodeRun.id.position))
@@ -200,6 +204,12 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
     if (element) rowElements.current.set(key, element)
     else rowElements.current.delete(key)
   }, [])
+
+  const closeDetails = () => {
+    clearSelection()
+    // A hidden step only has a row while it is selected.
+    focusRow(pinnedKey && selected ? threadKey(selected.thread.number) : focusable)
+  }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = rows.findIndex(row => row.key === (event.target as HTMLElement).dataset.rowKey)
@@ -221,7 +231,7 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
       },
       Enter: () => activate(row, index),
       ' ': () => activate(row, index),
-      Escape: clearSelection,
+      Escape: closeDetails,
     }
     if (!Object.hasOwn(keys, event.key)) return
     event.preventDefault()
@@ -385,7 +395,7 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
                           index={index}
                           model={model}
                           spec={wfSpec}
-                          now={now}
+                          now={model.timeline.now}
                           ticks={ticks}
                           selected={row.key === selectedKey}
                           focusable={row.key === focusable}
@@ -411,7 +421,7 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
                 {model.missingThreads === 1
                   ? '1 thread run isn’t shown'
                   : `${model.missingThreads.toLocaleString()} thread runs aren’t shown`}{' '}
-                (archived or queued).
+                ({wfRun.status === LHStatus.COMPLETED ? 'archived' : 'archived or queued'}).
               </p>
             )}
           </div>
@@ -420,14 +430,18 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
           <TimelineSidebar
             key={selected.key}
             selected={selected}
+            childThreads={model.children.get(selected.key) ?? []}
             wfRun={wfRun}
             wfSpec={wfSpec}
             onShowInDiagram={onShowInDiagram}
             onSelectThread={thread => {
+              setFailuresOnly(false)
+              setSearch('')
+              setSearchOpen(false)
               applyReveal(revealThread(model, thread.number))
               const key = threadKey(thread.number)
               pendingScroll.current = key
-              writeParams(params => {
+              replaceSearchParams(params => {
                 params.set('threadRunNumber', String(thread.number))
                 params.delete('node')
                 params.delete('nodeRunPosition')
@@ -435,10 +449,7 @@ export const ExecutionTimeline = ({ wfRun, wfSpec, onSelectThread, onShowInDiagr
               onSelectThread?.(thread)
               requestAnimationFrame(() => focusRow(key))
             }}
-            onClose={() => {
-              clearSelection()
-              focusRow(focusable)
-            }}
+            onClose={closeDetails}
           />
         )}
       </div>

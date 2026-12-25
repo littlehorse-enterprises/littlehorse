@@ -5,12 +5,13 @@ import {
   buildTimelineThreads,
   isFailureStatus,
   isUnhandledFailure,
+  type NodeRunType,
   type ExecutionTimeline,
   type TimelineNode,
   type TimelineThread,
 } from './executionTimelineData'
 
-export const GROUP_MIN_CHILDREN = 6
+const GROUP_MIN_CHILDREN = 6
 export const GROUP_PAGE_SIZE = 50
 export const THREAD_PAGE_THRESHOLD = 200
 const THREAD_HEAD = 100
@@ -26,9 +27,9 @@ const SEVERITY = [
   LHStatus.STARTING,
   LHStatus.COMPLETED,
 ]
-const HIDDEN_TYPES = new Set(['entrypoint', 'exit', 'nop'])
+const HIDDEN_TYPES = new Set<NodeRunType>(['entrypoint', 'exit'])
 
-export type ThreadDuration = { thread: number; duration: number }
+type ThreadDuration = { thread: number; duration: number }
 
 export type TimelineGroup = {
   spec: string
@@ -36,6 +37,8 @@ export type TimelineGroup = {
   worst: LHStatus
   start: number | null
   end: number | null
+  live: boolean
+  // Over the finished threads; left out when some threads are missing, since those are often the fastest.
   fastest?: ThreadDuration
   median?: ThreadDuration
   slowest?: ThreadDuration
@@ -70,6 +73,8 @@ export type TimelineRow =
       parentKey: string
       node: TimelineNode
       childThreads: number[]
+      // Threads the step started, including archived and queued ones that are not in childThreads.
+      childCount: number
       group: TimelineGroup | null
       expandable: boolean
       expanded: boolean
@@ -86,7 +91,7 @@ export type TimelineRowState = {
 
 export const threadKey = (number: number) => `t:${number}`
 
-export const isStructural = (node: TimelineNode) => HIDDEN_TYPES.has(node.type) && !isFailureStatus(node.nodeRun.status)
+export const isStructural = (node: TimelineNode) => HIDDEN_TYPES.has(node.type) && !isFailureStatus(node.status)
 
 const visibleSteps = (model: TimelineModel, thread: TimelineThread, selectedKey: string | null) =>
   thread.nodes.filter(
@@ -153,33 +158,41 @@ export const buildTimelineModel = (wfRun: WfRunResponse['wfRun'], now: number | 
       wfRun.threadRuns.length === 0 && wfRun.status === LHStatus.STARTING
         ? 0
         : Math.max(0, wfRun.greatestThreadrunNumber + 1 - wfRun.threadRuns.length),
-    failureCount: timeline.nodes.filter(node => isFailureStatus(node.nodeRun.status)).length,
+    failureCount: timeline.nodes.filter(node => isFailureStatus(node.status)).length,
   }
 }
 
-export const summarizeGroup = (model: TimelineModel, threadNumbers: number[]): TimelineGroup => {
+const summarizeGroup = (model: TimelineModel, threadNumbers: number[], childCount: number): TimelineGroup => {
   const counts: Partial<Record<LHStatus, number>> = {}
   const durations: ThreadDuration[] = []
   let start: number | null = null
   let end: number | null = null
+  let live = false
   for (const number of threadNumbers) {
     const thread = model.threads.get(number)!
     counts[thread.thread.status] = (counts[thread.thread.status] ?? 0) + 1
     if (thread.start !== null) start = start === null ? thread.start : Math.min(start, thread.start)
     if (thread.end !== null) end = end === null ? thread.end : Math.max(end, thread.end)
+    live ||= thread.live
     if (thread.duration !== null) durations.push({ thread: number, duration: thread.duration })
   }
-  const sorted = [...durations].sort((a, b) => a.duration - b.duration || a.thread - b.thread)
+  const complete = threadNumbers.length === childCount
+  const sorted = durations
+    .filter(({ thread }) => complete && !model.threads.get(thread)!.live)
+    .sort((a, b) => a.duration - b.duration || a.thread - b.thread)
   return {
     spec: model.threads.get(threadNumbers[0])?.thread.threadSpecName ?? '',
     counts,
     worst: SEVERITY.find(status => counts[status]) ?? LHStatus.COMPLETED,
     start,
     end,
+    live,
     fastest: sorted[0],
     median: sorted[Math.floor(sorted.length / 2)],
     // The strictly greatest wins, so ties keep the lower thread number.
-    slowest: durations.reduce<ThreadDuration | undefined>((a, b) => (!a || b.duration > a.duration ? b : a), undefined),
+    slowest: complete
+      ? durations.reduce<ThreadDuration | undefined>((a, b) => (!a || b.duration > a.duration ? b : a), undefined)
+      : undefined,
   }
 }
 
@@ -203,10 +216,9 @@ const reveal = (model: TimelineModel, from: number | undefined, nodeKey: string 
     const anchor = model.anchors.get(thread)
     if (anchor === undefined) break
     const siblings = model.children.get(anchor) ?? []
-    if (siblings.length >= GROUP_MIN_CHILDREN) {
-      expand.push(anchor)
-      pages[anchor] = Math.floor(siblings.indexOf(thread) / GROUP_PAGE_SIZE)
-    }
+    expand.push(anchor)
+    const page = Math.floor(siblings.indexOf(thread) / GROUP_PAGE_SIZE)
+    if (page > 0) pages[anchor] = page
     target = anchor
     thread = model.nodes.get(anchor)?.thread.number
   }
@@ -233,8 +245,8 @@ export const buildTimelineRows = (model: TimelineModel, state: TimelineRowState)
       (!query || `${thread.threadSpecName} #${thread.number}`.toLowerCase().includes(query))
     )
   }
-  const nodeMatches = ({ nodeRun, thread }: TimelineNode) =>
-    (!state.failuresOnly || isFailureStatus(nodeRun.status)) &&
+  const nodeMatches = ({ nodeRun, status, thread }: TimelineNode) =>
+    (!state.failuresOnly || isFailureStatus(status)) &&
     (!query || `${nodeRun.nodeName} ${thread.threadSpecName} #${thread.number}`.toLowerCase().includes(query))
 
   const memo = <T>(compute: (number: number) => T) => {
@@ -250,9 +262,7 @@ export const buildTimelineRows = (model: TimelineModel, state: TimelineRowState)
     )
   )
   const containsUnhandled: (number: number) => boolean = memo(number =>
-    model.threads
-      .get(number)!
-      .nodes.some(node => isUnhandledFailure(node.nodeRun) || childrenOf(node).some(containsUnhandled))
+    model.threads.get(number)!.nodes.some(node => isUnhandledFailure(node) || childrenOf(node).some(containsUnhandled))
   )
   const isOpen = (key: string, fallback: boolean) => state.expanded[key] ?? fallback
 
@@ -303,7 +313,12 @@ export const buildTimelineRows = (model: TimelineModel, state: TimelineRowState)
   const addStep = (node: TimelineNode, depth: number, parentKey: string, filtered: boolean) => {
     const all = childrenOf(node)
     const kids = filtered ? all.filter(c => threadMatches(c) || containsMatch(c)) : all
-    const group = all.length >= GROUP_MIN_CHILDREN ? summarizeGroup(model, all) : null
+    const { nodeType } = node.nodeRun
+    const childCount =
+      nodeType.oneofKind === 'startMultipleThreads'
+        ? Math.max(all.length, nodeType.startMultipleThreads.childThreadIds.length)
+        : all.length
+    const group = all.length >= GROUP_MIN_CHILDREN ? summarizeGroup(model, all, childCount) : null
     const expanded = filtered ? kids.length > 0 : isOpen(node.key, all.length > 0 && !group)
     rows.push({
       kind: 'step',
@@ -312,6 +327,7 @@ export const buildTimelineRows = (model: TimelineModel, state: TimelineRowState)
       parentKey,
       node,
       childThreads: all,
+      childCount,
       group,
       expandable: !filtered && all.length > 0,
       expanded,
