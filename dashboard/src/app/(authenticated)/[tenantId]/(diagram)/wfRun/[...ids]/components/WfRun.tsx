@@ -28,6 +28,8 @@ export const WfRun: FC<WfRunResponse> = wfRunData => {
 
   const { data } = useSWR(swrKey, async () => await getWfRun({ wfRunId: wfRunId!, tenantId, threadRunNumber }), {
     fallbackData: wfRunData,
+    // Selecting a thread changes the key; without this the page-load snapshot shows until the fetch returns.
+    keepPreviousData: true,
   })
   const { wfSpec, wfRun, variables, variablesTooLarge } = data ?? wfRunData
 
