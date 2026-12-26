@@ -1,40 +1,34 @@
 'use client'
 
-import { useRef, useSyncExternalStore } from 'react'
-
-const TICK_MS = 1000
+import { useCallback, useSyncExternalStore } from 'react'
 
 // One interval shared by all subscribers.
 const listeners = new Set<() => void>()
-let tick = 0
-let timer: ReturnType<typeof setInterval> | undefined
+let now = Date.now()
+let interval: ReturnType<typeof setInterval> | undefined
 
-const subscribe = (listener: () => void) => {
+const subscribeToClock = (listener: () => void) => {
   listeners.add(listener)
-  if (!timer) {
-    tick = Date.now()
-    timer = setInterval(() => {
-      tick = Date.now()
-      listeners.forEach(l => l())
-    }, TICK_MS)
+  if (!interval) {
+    now = Date.now()
+    interval = setInterval(() => {
+      now = Date.now()
+      listeners.forEach(notify => notify())
+    }, 1000)
   }
+
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0) {
-      clearInterval(timer)
-      timer = undefined
+    if (listeners.size === 0 && interval) {
+      clearInterval(interval)
+      interval = undefined
     }
   }
 }
 
-const subscribeNoop = () => () => {}
-const getTick = () => tick
-const getZero = () => 0
-
-/** Current time in ms, updated every second while `active`. Freezes at the last value when inactive. */
-export const useNow = (active: boolean): number => {
-  const now = useSyncExternalStore(active ? subscribe : subscribeNoop, active ? getTick : getZero, getZero)
-  const last = useRef(0)
-  last.current = Math.max(last.current || Date.now(), now)
-  return last.current
+/** Current time in ms, updated every second while `enabled`; null otherwise and during server rendering. */
+export const useNow = (enabled: boolean): number | null => {
+  const subscribe = useCallback((listener: () => void) => (enabled ? subscribeToClock(listener) : () => {}), [enabled])
+  const getSnapshot = useCallback(() => (enabled ? now : null), [enabled])
+  return useSyncExternalStore(subscribe, getSnapshot, () => null)
 }

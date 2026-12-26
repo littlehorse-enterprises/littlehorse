@@ -1,0 +1,150 @@
+{
+  "wfRun": {
+    "status": "COMPLETED",
+    "greatestThreadrunNumber": 1,
+    "startTime": "2026-10-20T08:26:29.169Z",
+    "endTime": "2026-10-20T08:26:40.491Z",
+    "threadRuns": [
+      {
+        "number": 0,
+        "status": "COMPLETED",
+        "threadSpecName": "entrypoint",
+        "startTime": "2026-10-20T08:26:29.176Z",
+        "endTime": "2026-10-20T08:26:40.491Z",
+        "type": "ENTRYPOINT"
+      },
+      {
+        "number": 1,
+        "status": "COMPLETED",
+        "threadSpecName": "refund-payment",
+        "startTime": "2026-10-20T08:26:29.243Z",
+        "endTime": "2026-10-20T08:26:32.424Z",
+        "parentThreadId": 0,
+        "failureBeingHandled": { "threadRunNumber": 0, "nodeRunPosition": 2, "failureNumber": 0 },
+        "type": "FAILURE_HANDLER"
+      }
+    ],
+    "workflowMigrationPlanId": null,
+    "migrationVariables": {},
+    "threadRunQueue": []
+  },
+  "nodeRuns": [
+    {
+      "id": { "threadRunNumber": 0, "position": 0 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.176Z",
+      "endTime": "2026-10-20T08:26:29.169Z",
+      "nodeName": "0-entrypoint",
+      "entrypoint": {}
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 1 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.176Z",
+      "endTime": "2026-10-20T08:26:29.188Z",
+      "nodeName": "1-reserve-stock",
+      "task": {}
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 2 },
+      "failureHandlerIds": [1],
+      "status": "ERROR",
+      "arrivalTime": "2026-10-20T08:26:29.225Z",
+      "nodeName": "2-charge-card",
+      "errorMessage": "Task execution failed",
+      "failures": [
+        {
+          "failureName": "TASK_FAILURE",
+          "message": "Task execution failed",
+          "wasProperlyHandled": true,
+          "failureHandlerThreadrunId": 1
+        }
+      ],
+      "task": {}
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 3 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:32.427Z",
+      "endTime": "2026-10-20T08:26:38.233Z",
+      "nodeName": "3-manager-approval",
+      "externalEvent": {
+        "externalEventDefId": { "name": "manager-approval" },
+        "eventTime": "2026-10-20T08:26:38.233Z",
+        "externalEventId": {
+          "wfRunId": { "id": "review-recovered-5uzl" },
+          "externalEventDefId": { "name": "manager-approval" },
+          "guid": "9e4435d1cf884519ad31474096e8f574"
+        },
+        "timedOut": false,
+        "maskCorrelationKey": false
+      }
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 4 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:38.240Z",
+      "endTime": "2026-10-20T08:26:40.240Z",
+      "nodeName": "4-settle",
+      "sleep": { "maturationTime": "2026-10-20T08:26:40.240Z", "matured": true }
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 5 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:40.436Z",
+      "endTime": "2026-10-20T08:26:40.492Z",
+      "nodeName": "5-ship-order",
+      "task": {}
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 6 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:40.499Z",
+      "endTime": "2026-10-20T08:26:40.492Z",
+      "nodeName": "6-exit",
+      "exit": {}
+    },
+    {
+      "id": { "threadRunNumber": 1, "position": 0 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.243Z",
+      "endTime": "2026-10-20T08:26:29.236Z",
+      "nodeName": "0-entrypoint",
+      "entrypoint": {}
+    },
+    {
+      "id": { "threadRunNumber": 1, "position": 1 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.245Z",
+      "endTime": "2026-10-20T08:26:32.245Z",
+      "nodeName": "1-wait-for-bank",
+      "sleep": { "maturationTime": "2026-10-20T08:26:32.245Z", "matured": true }
+    },
+    {
+      "id": { "threadRunNumber": 1, "position": 2 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:32.416Z",
+      "endTime": "2026-10-20T08:26:32.423Z",
+      "nodeName": "2-refund",
+      "task": {}
+    },
+    {
+      "id": { "threadRunNumber": 1, "position": 3 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:32.426Z",
+      "endTime": "2026-10-20T08:26:32.423Z",
+      "nodeName": "3-exit",
+      "exit": {}
+    }
+  ]
+}

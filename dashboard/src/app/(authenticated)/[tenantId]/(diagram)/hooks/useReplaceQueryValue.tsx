@@ -10,6 +10,11 @@ export const useReplaceQueryValue = () => {
   return useCallback(
     (name: string, value: string) => {
       const params = new URLSearchParams(searchParams.toString())
+      // Node names and positions are local to a ThreadRun.
+      if (name === 'threadRunNumber' && value !== params.get(name)) {
+        params.delete('node')
+        params.delete('nodeRunPosition')
+      }
       params.set(name, value)
 
       return pathname + '?' + params.toString()

@@ -8,16 +8,19 @@ import { Failures } from './NodeRunInfo/Failures'
 import { NodeRunComponent } from './NodeRunInfo/NodeRunComponent'
 import { NodeRunInfo } from './NodeRunInfo/NodeRunInfo'
 
-export const Sidebar: FC<{ showNodeRun?: boolean }> = ({ showNodeRun }) => {
+export const Sidebar: FC<{ showNodeRun?: boolean; initialPosition?: number }> = ({ showNodeRun, initialPosition }) => {
   const { selectedNode } = useDiagram()
   const [currentTab, setCurrentTab] = useState('overview')
-  const [nodeRunIndex, setNodeRunIndex] = useState<number>(0)
+  const [nodeRunIndex, setNodeRunIndex] = useState(0)
+  const runs = selectedNode && 'nodeRunsList' in selectedNode.data ? selectedNode.data.nodeRunsList : undefined
+  const requestedIndex =
+    initialPosition === undefined ? 0 : (runs?.findIndex(run => run.id?.position === initialPosition) ?? 0)
 
   // Reset the selected NodeRun whenever a different node is picked. Without this the
   // index survives into a node with fewer NodeRuns and indexes past the end of the list.
   useEffect(() => {
-    setNodeRunIndex(0)
-  }, [selectedNode?.id])
+    setNodeRunIndex(Math.max(0, requestedIndex))
+  }, [selectedNode?.id, requestedIndex])
 
   const isValidNode = useMemo(() => {
     if (!selectedNode) return false

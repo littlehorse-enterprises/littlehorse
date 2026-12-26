@@ -84,17 +84,23 @@ export function computeStartTimeWindow(windowMinutes: number): StartTimeWindow {
   return { latestStart, earliestStart }
 }
 
-/** Formats a millisecond duration for display, e.g. 999 -> "999ms", 90_000 -> "1m 30s". */
-export const formatDurationMs = (ms: number): string => {
-  if (ms < 1000) return `${ms}ms`
-  const totalSeconds = Math.round(ms / 1000)
-  if (totalSeconds < 60) return `${(ms / 1000).toFixed(1)}s`
-  const totalMinutes = Math.round(totalSeconds / 60)
-  if (totalMinutes < 60) {
-    const seconds = totalSeconds % 60
-    return seconds > 0 ? `${Math.floor(totalSeconds / 60)}m ${seconds}s` : `${totalMinutes}m`
-  }
-  const hours = Math.floor(totalMinutes / 60)
-  const minutes = totalMinutes % 60
-  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
+/**
+ * Formats a millisecond duration for display, e.g. 999 -> "999ms", 90_000 -> "1m 30s".
+ * Whole units are floored from 10s up so a live counter never runs ahead of the clock.
+ */
+export const formatDurationMs = (ms: number | null | undefined): string => {
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—'
+  if (ms === 0) return '0ms'
+  if (ms < 1) return '<1ms'
+  if (ms < 999.5) return `${Math.round(ms)}ms`
+  if (ms < 9950) return `${Number((ms / 1000).toFixed(1))}s`
+  const seconds = Math.max(10, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const pair = (big: number, bigUnit: string, small: number, smallUnit: string) =>
+    small ? `${big}${bigUnit} ${small}${smallUnit}` : `${big}${bigUnit}`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return pair(minutes, 'm', seconds % 60, 's')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return pair(hours, 'h', minutes % 60, 'm')
+  return pair(Math.floor(hours / 24), 'd', hours % 24, 'h')
 }

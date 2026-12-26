@@ -47,6 +47,7 @@ import {
 import { getNodeRunsList, LayoutManager, NodeRunsResolver } from './LayoutManager'
 import nodeTypes from './NodeTypes'
 import { extractNodes, getNodeAfterEntrypoint } from './NodeTypes/extractNodes'
+import { replaceSearchParams } from '../hooks/replaceSearchParams'
 import { useHandlerInspection } from '../hooks/useHandlerInspection'
 import { Sidebar } from './Sidebar'
 import { ThreadPanel } from './ThreadPanel'
@@ -111,6 +112,8 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   const searchParams = useSearchParams()
   const urlThreadRunNumber = searchParams.get('threadRunNumber')
   const threadRunNumber = urlThreadRunNumber ? parseInt(urlThreadRunNumber, 10) : null
+  const requestedNode = wfRun ? searchParams.get('node') : null
+  const requestedPosition = searchParams.get('nodeRunPosition')
   const threadName = searchParams.get('thread')
   const resolvedThread = useMemo(
     () => threadFromUrl(wfRun, spec, Number.isNaN(threadRunNumber) ? null : threadRunNumber, threadName),
@@ -317,6 +320,15 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     appliedResetKey.current = resetKey
     lastAppliedThread.current = null
 
+    if (requestedNode && thread.number === threadRunNumber) {
+      const target = extractedNodes.find(n => n.id === requestedNode)
+      if (target && getNodeRuns(target)?.length) {
+        setNode(target as NodeInContext)
+        setNodes(extractedNodes.map(n => ({ ...n, selected: n.id === requestedNode })))
+        setEdges(extractedEdges)
+        return
+      }
+    }
     if (!wfRun) {
       const defaultNodeId = getNodeAfterEntrypoint(threadSpec)
       if (defaultNodeId) {
@@ -336,6 +348,10 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
     setEdges(extractedEdges)
   }, [
     node,
+    requestedNode,
+    thread.number,
+    threadRunNumber,
+    getNodeRuns,
     layoutKey,
     extracted,
     resetKey,
@@ -363,6 +379,17 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
   useEffect(() => {
     onThreadChange?.(thread)
   }, [thread, onThreadChange])
+
+  // Share the picked node with the execution timeline. Only a new pick counts: when the thread changes,
+  // `node` still belongs to the previous one. Nodes of inlined handlers belong to another ThreadRun.
+  useEffect(() => {
+    if (!wfRun || !node || !(node.id in threadSpec.nodes) || node.id === requestedNode) return
+    replaceSearchParams(params => {
+      params.set('threadRunNumber', String(thread.number))
+      params.set('node', node.id)
+      params.delete('nodeRunPosition')
+    })
+  }, [node?.id])
 
   const viewportKey = `lh-viewport:${pathname}:${thread.name}`
 
@@ -495,7 +522,12 @@ export const Diagram: FC<Props> = ({ spec, definitionId, wfRun, onThreadChange, 
             onLayoutComplete={applyDefaultSelection}
           />
         </div>
-        <Sidebar showNodeRun={wfRun !== undefined} />
+        <Sidebar
+          showNodeRun={wfRun !== undefined}
+          initialPosition={
+            node?.id === requestedNode && requestedPosition !== null ? Number(requestedPosition) : undefined
+          }
+        />
       </div>
     </DiagramProvider>
   )

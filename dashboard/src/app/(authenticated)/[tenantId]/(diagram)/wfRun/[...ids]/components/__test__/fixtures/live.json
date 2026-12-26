@@ -1,0 +1,157 @@
+{
+  "wfRun": {
+    "status": "RUNNING",
+    "greatestThreadrunNumber": 3,
+    "startTime": "2026-10-20T08:26:29.107Z",
+    "threadRuns": [
+      {
+        "number": 0,
+        "status": "RUNNING",
+        "threadSpecName": "entrypoint",
+        "startTime": "2026-10-20T08:26:29.140Z",
+        "type": "ENTRYPOINT"
+      },
+      {
+        "number": 1,
+        "status": "RUNNING",
+        "threadSpecName": "fulfill-item",
+        "startTime": "2026-10-20T08:26:29.165Z",
+        "parentThreadId": 0,
+        "type": "CHILD"
+      },
+      {
+        "number": 2,
+        "status": "COMPLETED",
+        "threadSpecName": "fulfill-item",
+        "startTime": "2026-10-20T08:26:29.166Z",
+        "endTime": "2026-10-20T08:26:32.295Z",
+        "parentThreadId": 0,
+        "type": "CHILD"
+      },
+      {
+        "number": 3,
+        "status": "RUNNING",
+        "threadSpecName": "fulfill-item",
+        "startTime": "2026-10-20T08:26:29.166Z",
+        "parentThreadId": 0,
+        "type": "CHILD"
+      }
+    ],
+    "workflowMigrationPlanId": null,
+    "migrationVariables": {},
+    "threadRunQueue": []
+  },
+  "nodeRuns": [
+    {
+      "id": { "threadRunNumber": 0, "position": 0 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.140Z",
+      "endTime": "2026-10-20T08:26:29.107Z",
+      "nodeName": "0-entrypoint",
+      "entrypoint": {}
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 1 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.140Z",
+      "endTime": "2026-10-20T08:26:29.158Z",
+      "nodeName": "1-validate-order",
+      "task": {}
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 2 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.165Z",
+      "endTime": "2026-10-20T08:26:29.158Z",
+      "nodeName": "2-dispatch-items",
+      "startMultipleThreads": { "threadSpecName": "fulfill-item", "childThreadIds": [1, 2, 3] }
+    },
+    {
+      "id": { "threadRunNumber": 0, "position": 3 },
+      "failureHandlerIds": [],
+      "status": "RUNNING",
+      "arrivalTime": "2026-10-20T08:26:29.167Z",
+      "nodeName": "3-await-fulfillment",
+      "waitForThreads": {
+        "threads": [
+          { "threadStatus": "RUNNING", "threadRunNumber": 1, "waitingStatus": "THREAD_IN_PROGRESS" },
+          { "threadStatus": "COMPLETED", "threadRunNumber": 2, "waitingStatus": "THREAD_COMPLETED_OR_FAILURE_HANDLED" },
+          { "threadStatus": "RUNNING", "threadRunNumber": 3, "waitingStatus": "THREAD_IN_PROGRESS" }
+        ]
+      }
+    },
+    {
+      "id": { "threadRunNumber": 1, "position": 0 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.165Z",
+      "endTime": "2026-10-20T08:26:29.158Z",
+      "nodeName": "0-entrypoint",
+      "entrypoint": {}
+    },
+    {
+      "id": { "threadRunNumber": 1, "position": 1 },
+      "failureHandlerIds": [],
+      "status": "RUNNING",
+      "arrivalTime": "2026-10-20T08:26:29.166Z",
+      "nodeName": "1-prepare-item",
+      "sleep": { "maturationTime": "2026-10-21T08:26:29.166Z", "matured": false }
+    },
+    {
+      "id": { "threadRunNumber": 2, "position": 0 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.166Z",
+      "endTime": "2026-10-20T08:26:29.158Z",
+      "nodeName": "0-entrypoint",
+      "entrypoint": {}
+    },
+    {
+      "id": { "threadRunNumber": 2, "position": 1 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.166Z",
+      "endTime": "2026-10-20T08:26:32.166Z",
+      "nodeName": "1-prepare-item",
+      "sleep": { "maturationTime": "2026-10-20T08:26:32.166Z", "matured": true }
+    },
+    {
+      "id": { "threadRunNumber": 2, "position": 2 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:32.279Z",
+      "endTime": "2026-10-20T08:26:32.296Z",
+      "nodeName": "2-ship-item",
+      "task": {}
+    },
+    {
+      "id": { "threadRunNumber": 2, "position": 3 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:32.301Z",
+      "endTime": "2026-10-20T08:26:32.296Z",
+      "nodeName": "3-exit",
+      "exit": {}
+    },
+    {
+      "id": { "threadRunNumber": 3, "position": 0 },
+      "failureHandlerIds": [],
+      "status": "COMPLETED",
+      "arrivalTime": "2026-10-20T08:26:29.166Z",
+      "endTime": "2026-10-20T08:26:29.158Z",
+      "nodeName": "0-entrypoint",
+      "entrypoint": {}
+    },
+    {
+      "id": { "threadRunNumber": 3, "position": 1 },
+      "failureHandlerIds": [],
+      "status": "RUNNING",
+      "arrivalTime": "2026-10-20T08:26:29.166Z",
+      "nodeName": "1-prepare-item",
+      "sleep": { "maturationTime": "2026-10-21T08:26:33.166Z", "matured": false }
+    }
+  ]
+}
