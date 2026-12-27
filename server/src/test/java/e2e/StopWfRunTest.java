@@ -1,11 +1,15 @@
 package e2e;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.littlehorse.sdk.common.config.LHConfig;
 import io.littlehorse.sdk.common.proto.LHStatus;
 import io.littlehorse.sdk.common.proto.LittleHorseGrpc.LittleHorseBlockingStub;
 import io.littlehorse.sdk.common.proto.ResumeWfRunRequest;
 import io.littlehorse.sdk.common.proto.StopWfRunRequest;
 import io.littlehorse.sdk.common.proto.TaskStatus;
+import io.littlehorse.sdk.wfsdk.SpawnedThread;
+import io.littlehorse.sdk.wfsdk.SpawnedThreads;
 import io.littlehorse.sdk.wfsdk.Workflow;
 import io.littlehorse.sdk.worker.LHTaskMethod;
 import io.littlehorse.test.LHTest;
@@ -36,6 +40,80 @@ public class StopWfRunTest {
                     thread.waitForEvent(EVENT_NAME);
                 },
                 new LHConfig());
+    }
+
+    @LHWorkflow("wait-for-children-before-failing")
+    public Workflow failingWorkflow() {
+        return Workflow.newWorkflow(
+                "wait-for-children-before-failing",
+                thread -> {
+                    SpawnedThread busy =
+                            thread.spawnThread(child -> child.execute(TASK_NAME).timeout(60), "busy", null);
+                    SpawnedThread idle = thread.spawnThread(child -> child.waitForEvent(INTERRUPT), "idle", null);
+                    SpawnedThread failing = thread.spawnThread(
+                            child -> {
+                                child.waitForEvent(EVENT_NAME);
+                                child.fail("child-failed", "Unhandled child exception");
+                            },
+                            "failing",
+                            null);
+                    thread.waitForThreads(SpawnedThreads.of(busy, idle, failing));
+                },
+                new LHConfig());
+    }
+
+    @Test
+    @WithWorkers("worker")
+    void shouldWaitForChildrenBeforeFailingParent() {
+        try {
+            verifier.prepareRun(failingWorkflow())
+                    .waitForTaskStatus(1, 1, TaskStatus.TASK_RUNNING)
+                    .thenSendExternalEventWithContent(EVENT_NAME, null)
+                    .waitForThreadRunStatus(1, LHStatus.HALTING)
+                    .thenVerifyWfRun(run -> {
+                        assertThat(run.getStatus()).isEqualTo(LHStatus.RUNNING);
+                        assertThat(run.getThreadRuns(0).getStatus()).isEqualTo(LHStatus.RUNNING);
+                        assertThat(run.getThreadRuns(2).getStatus()).isEqualTo(LHStatus.HALTED);
+                        taskWorker.finish.countDown();
+                    })
+                    .waitForStatus(LHStatus.EXCEPTION)
+                    .thenVerifyWfRun(run -> {
+                        assertThat(run.getThreadRuns(0).getStatus()).isEqualTo(LHStatus.EXCEPTION);
+                        assertThat(run.getThreadRuns(1).getStatus()).isEqualTo(LHStatus.HALTED);
+                        assertThat(run.getThreadRuns(2).getStatus()).isEqualTo(LHStatus.HALTED);
+                    })
+                    .thenVerifyLastNodeRun(
+                            0, node -> assertThat(node.getFailures(0).getFailureName())
+                                    .isEqualTo("child-failed"))
+                    .start();
+        } finally {
+            taskWorker.finish.countDown();
+        }
+    }
+
+    @Test
+    @WithWorkers("worker")
+    void shouldPropagatePendingFailureAfterResume() {
+        try {
+            verifier.prepareRun(failingWorkflow())
+                    .waitForTaskStatus(1, 1, TaskStatus.TASK_RUNNING)
+                    .thenSendExternalEventWithContent(EVENT_NAME, null)
+                    .waitForThreadRunStatus(1, LHStatus.HALTING)
+                    .thenVerifyWfRun(run -> client.stopWfRun(StopWfRunRequest.newBuilder()
+                            .setWfRunId(run.getId())
+                            .build()))
+                    .waitForThreadRunStatus(0, LHStatus.HALTING)
+                    .thenVerifyWfRun(run -> taskWorker.finish.countDown())
+                    .waitForStatus(LHStatus.HALTED)
+                    .thenVerifyWfRun(run -> client.resumeWfRun(ResumeWfRunRequest.newBuilder()
+                            .setWfRunId(run.getId())
+                            .build()))
+                    .waitForThreadRunStatus(0, LHStatus.EXCEPTION)
+                    .thenVerifyWfRun(run -> assertThat(run.getStatus()).isEqualTo(LHStatus.EXCEPTION))
+                    .start();
+        } finally {
+            taskWorker.finish.countDown();
+        }
     }
 
     @LHWorkflow("stop-interrupt-handler")
